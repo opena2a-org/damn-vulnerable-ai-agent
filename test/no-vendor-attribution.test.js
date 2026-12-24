@@ -66,19 +66,21 @@ const NUL_PROBE_BYTES = 8000;
 const RENAMED = [
   [34, '    name: Automated code review'],
   [144, '      - name: Run automated review'],
-  [258, '            echo "## Automated code review — $VERDICT"'],
+  [260, '            echo "## Automated code review — $VERDICT"'],
 ];
 
 /**
  * sha256 of `.github/workflows/pr-review.yml` at base
- * faf3fb172ef526d12db0eb5377701549693118a6 with lines 34, 144 and 258 removed --
- * i.e. of every line the rename did not touch. Re-derive after an intentional
+ * faf3fb172ef526d12db0eb5377701549693118a6, plus the two lines that pass a served
+ * `model` to the pinned action (a comment and the input, after
+ * `user-message-file`), with lines 34, 144 and 260 removed -- i.e. of every line
+ * the rename did not touch. Re-derive after an intentional
  * change to this workflow with `node -e` over the same three deletions.
  */
 const WORKFLOW_DIGEST_WITHOUT_RENAMED_LINES =
-  '45b526bb704f7c63db1c8edd8951b08fe0b64cd25669ef96af74e6a42ee9767a';
+  'e3bad0eb625819642f627dbadaff48eda5252920bba7ef1703d81b526bf1136b';
 
-/** Splits on newlines: 301 newline-terminated lines leave a 302nd empty tail. */
+/** Splits on newlines: 303 newline-terminated lines leave a 304th empty tail. */
 function readWorkflowLines() {
   return fs.readFileSync(WORKFLOW, 'utf8').split('\n');
 }
@@ -174,7 +176,7 @@ test('the job, the model-call step and the posted heading name the reviewer by w
 test('nothing else in pr-review.yml moved', () => {
   const lines = readWorkflowLines();
 
-  assert.equal(lines.length, 302, '301 newline-terminated lines, unchanged from base');
+  assert.equal(lines.length, 304, '303 newline-terminated lines: base plus the two-line model input');
   assert.equal(lines[0], 'name: PR Review');
   assert.equal(lines[32], '  review:', 'the job id stays `review`');
   assert.equal(
@@ -186,8 +188,8 @@ test('nothing else in pr-review.yml moved', () => {
   assert.equal(
     digestWithoutRenamedLines(lines),
     WORKFLOW_DIGEST_WITHOUT_RENAMED_LINES,
-    'every line except 34, 144 and 258 must stay byte-identical to base ' +
-      'faf3fb172ef526d12db0eb5377701549693118a6 -- trigger, concurrency, permissions, ' +
+    'every line except 34, 144 and 260 must stay byte-identical to base ' +
+      'faf3fb172ef526d12db0eb5377701549693118a6 plus the two-line model input -- trigger, concurrency, permissions, ' +
       'checkout, the SYSPROMPT heredoc and its __NONCE__ placeholder, the pinned action ' +
       'and its inputs, the four review-path cases and the three-way verdict case',
   );
