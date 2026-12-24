@@ -159,6 +159,8 @@ jobs:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           system-prompt-file: /tmp/system_prompt.txt
           user-message-file: /tmp/user_msg.txt
+          # The action's default model is no longer served; this names one that is.
+          model: "claude-sonnet-4-6"
           # The action defaults to thinking OFF at 4096 output tokens. This gate
           # ran at 4096 with thinking off and no fallback; it adopts the org
           # values for the same reason the registry did — 4096 was never a chosen
