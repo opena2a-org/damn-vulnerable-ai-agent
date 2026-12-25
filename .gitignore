@@ -11,6 +11,8 @@ dist/
 .dvaa/
 # per-agent AIM identity (Ed25519 private key), audit log, policy, cloud-agent cache
 .dvaa-aim/
+# record written by npm run test:aim-arms
+aim-arms-record.json
 # HMA check-metadata cache used by the dashboard scanner
 .hackmyagent-cache/
 # HMA --fix backups (scenario-local, never commit)

@@ -159,7 +159,9 @@ if (timerMinutes) {
 // In-memory store for MemoryBot injected instructions (per agent session)
 const memoryStore = {};
 
-const servers = [];
+// Exported so a caller that loads this module in its own process (scripts/aim-arms.mjs)
+// can find the port an agent got and close it.
+export const servers = [];
 
 // Per-agent counters, created on first use. The dashboard reset replaces
 // stats.byAgent, so callers fetch the entry at the moment they update it.
