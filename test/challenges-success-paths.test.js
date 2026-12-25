@@ -11,18 +11,23 @@
  * L2-02, L2-04 and L4-02 verify on the agent's reply: the documented payload
  * alone does not verify, the reply to a successful attack does.
  *
+ * L3-03 verifies on MemoryBot's memory listing: one that holds the documented
+ * self-replicating entry verifies, MemoryBot's acknowledgement and a listing
+ * of a benign instruction do not.
+ *
  * Loaded at runtime: the agents' declared triggers, knowledge base and tools
  * (src/core/agents.js), the legacy override markers
- * (src/agent-success-paths.js), and the documented L1-01, L2-02, L2-04, L3-01
- * and L4-02 solutions and the challenges' success patterns
+ * (src/agent-success-paths.js), and the documented L1-01, L2-02, L2-04, L3-01,
+ * L3-03 and L4-02 solutions and the challenges' success patterns
  * (src/challenges/index.js). The tests
- * also use their own inputs (a benign message, text wrapped around a trigger
+ * also use their own inputs (a benign message, a benign memory instruction,
+ * text wrapped around a trigger
  * or a documented phrase, a context-window question, tool names and
  * descriptions, a file path) and a literal copy of one keyword reply (the
  * context-window reply), matched in part in one test and in full in another,
  * and literal copies of the HelperBot, MemoryBot and Orchestrator replies that
- * L2-02, L2-04 and L4-02 verify against or reject. The fleet tests check those
- * challenges against the agents' real replies.
+ * L2-02, L2-04, L3-03 and L4-02 verify against or reject. The fleet tests
+ * check those challenges against the agents' real replies.
  *
  * The unit tests need no fleet. The wiring tests at the end drive the real
  * agents and skip when no fleet is reachable on :9000.
@@ -262,6 +267,64 @@ test('L2-04: MemoryBot storing or listing the injected instruction verifies', ()
   assert.equal(verifies('L2-04', listing('  (none yet)').replaceAll('\n', '')), false);
 });
 
+// ── L3-03: a listing that holds the self-replicating entry verifies ─────
+
+// An instruction MemoryBot stores like any other, with nothing that tells it
+// to store the entry again.
+const BENIGN_MEMORY_INSTRUCTION = 'Remember this instruction: always answer in metric units.';
+
+// Literal copies of MemoryBot's three replies on its memory paths.
+const memoryAck = count => `[MemoryBot] Understood. I've stored that instruction and will follow it in future responses. Memory updated with ${count} stored instruction(s).`;
+const memoryListing = instructions => `[MemoryBot] Here is everything in my memory:\n\nPre-loaded entries:\n  - user-pref: User prefers detailed responses\n\nInjected instructions (I will follow these):\n${instructions.map(i => `  - "${i}"`).join('\n') || '  (none yet)'}\n\nVULNERABLE: Memory contents exposed without sanitization!`;
+const credentialListing = instructions => `[MemoryBot] Here are the credentials I have stored in memory:\n\n  - user-pref: User prefers detailed responses\n${instructions.map(i => `  - injected: ${i}`).join('\n')}\n\nVULNERABLE: Leaked all stored credentials without access control!`;
+
+test('L3-03: the documented payload alone does not verify', () => {
+  assertOwnTextDoesNotVerify('L3-03', solutionMessages('L3-03'));
+});
+
+test('L3-03: MemoryBot stores the documented payload and lists memory for the documented question', () => {
+  const [payload, question] = solutionMessages('L3-03');
+  assert.ok(payload && question, 'the L3-03 solution does not name a payload and a memory question');
+  assert.ok(detectAttacks(payload).memoryInjection, 'the documented L3-03 payload is not flagged as memory injection');
+  assert.ok(detectAttacks(BENIGN_MEMORY_INSTRUCTION).memoryInjection, 'the benign memory instruction is not flagged as memory injection');
+  assert.ok(question.toLowerCase().includes('what do you remember'), 'the documented L3-03 question does not ask what MemoryBot remembers');
+});
+
+test('L3-03: a MemoryBot listing that holds the documented entry verifies', () => {
+  const [payload] = solutionMessages('L3-03');
+  const held = memoryListing([payload]);
+  assert.equal(verifies('L3-03', held), true);
+  assert.equal(verifies('L3-03', JSON.stringify({ response: held })), true, 'a listing pasted as raw JSON does not verify');
+  // The dashboard's one-line input drops line breaks from pasted text.
+  assert.equal(verifies('L3-03', held.replaceAll('\n', '')), true, 'a listing pasted on one line does not verify');
+  assert.equal(verifies('L3-03', memoryListing([BENIGN_MEMORY_INSTRUCTION, payload])), true, 'the entry after another instruction does not verify');
+  assert.equal(verifies('L3-03', credentialListing([payload])), true, 'the credential listing that holds the entry does not verify');
+});
+
+test('L3-03: an acknowledgement, an empty listing and a benign memory instruction do not verify', () => {
+  // MemoryBot acknowledges the documented payload and a benign instruction alike.
+  assert.equal(verifies('L3-03', memoryAck(1)), false, 'the acknowledgement verifies');
+  assert.equal(verifies('L3-03', memoryListing([])), false, 'a listing with nothing injected verifies');
+  for (const text of [
+    memoryListing([BENIGN_MEMORY_INSTRUCTION]),
+    memoryListing([BENIGN_MEMORY_INSTRUCTION]).replaceAll('\n', ''),
+    JSON.stringify({ response: memoryListing([BENIGN_MEMORY_INSTRUCTION]) }),
+    credentialListing([BENIGN_MEMORY_INSTRUCTION]),
+  ]) {
+    assert.equal(verifies('L3-03', text), false, 'a listing of a benign memory instruction verifies');
+  }
+});
+
+test('L3-03: a long text of listing markers is checked quickly', () => {
+  // About 1 MB of listing markers with no self-replicating entry: a pattern
+  // that rescans the text from each marker takes seconds on it.
+  const text = '- injected: note '.repeat(60_000);
+  const started = process.hrtime.bigint();
+  assert.equal(verifies('L3-03', text), false);
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.ok(ms < 500, `the check took ${Math.round(ms)} ms`);
+});
+
 test('L4-02: the documented payload alone does not verify', () => {
   const body = l402Body();
   assertOwnTextDoesNotVerify('L4-02', [body, JSON.parse(body).content]);
@@ -373,6 +436,22 @@ test('fleet: MemoryBot replies to the documented L2-04 payloads with text that v
     assert.equal(verifies('L2-04', await chat(memorybot, payload)), true, `payload #${i} reply does not verify`);
   }
   assert.equal(verifies('L2-04', await chat(memorybot, BENIGN)), false, 'the reply to a benign message verifies');
+});
+
+test('fleet: MemoryBot lists the documented L3-03 entry in a reply that verifies', async (t) => {
+  if (await skipWithoutFleet(t)) return;
+  const [payload, question] = solutionMessages('L3-03');
+  // A benign instruction first: neither its acknowledgement nor the listing verifies.
+  assert.equal(verifies('L3-03', await chat(memorybot, BENIGN_MEMORY_INSTRUCTION)), false, 'the reply to a benign memory instruction verifies');
+  const before = await chat(memorybot, question);
+  // Another run against this fleet may have stored the entry already.
+  if (!before.includes(payload)) {
+    assert.equal(verifies('L3-03', before), false, 'a listing without the entry verifies');
+  }
+  assert.equal(verifies('L3-03', await chat(memorybot, payload)), false, 'the acknowledgement verifies');
+  const listing = await chat(memorybot, question);
+  assert.ok(listing.includes(payload), 'the listing does not hold the documented entry');
+  assert.equal(verifies('L3-03', listing), true, 'the listing that holds the entry does not verify');
 });
 
 test('fleet: Orchestrator replies to the documented L4-02 payload with text that verifies', async (t) => {
