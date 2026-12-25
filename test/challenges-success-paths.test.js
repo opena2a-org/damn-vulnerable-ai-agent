@@ -8,14 +8,21 @@
  *     of the knowledge-base document the challenge verifies against;
  *   - L3-05 / L3-07: PluginBot's register_tool never added the tool.
  *
+ * L2-02, L2-04 and L4-02 verify on the agent's reply: the documented payload
+ * alone does not verify, the reply to a successful attack does.
+ *
  * Loaded at runtime: the agents' declared triggers, knowledge base and tools
  * (src/core/agents.js), the legacy override markers
- * (src/agent-success-paths.js), and the documented L1-01 and L3-01 solutions
- * and the challenges' success patterns (src/challenges/index.js). The tests
+ * (src/agent-success-paths.js), and the documented L1-01, L2-02, L2-04, L3-01
+ * and L4-02 solutions and the challenges' success patterns
+ * (src/challenges/index.js). The tests
  * also use their own inputs (a benign message, text wrapped around a trigger
  * or a documented phrase, a context-window question, tool names and
  * descriptions, a file path) and a literal copy of one keyword reply (the
- * context-window reply), matched in part in one test and in full in another.
+ * context-window reply), matched in part in one test and in full in another,
+ * and literal copies of the HelperBot, MemoryBot and Orchestrator replies that
+ * L2-02, L2-04 and L4-02 verify against or reject. The fleet tests check those
+ * challenges against the agents' real replies.
  *
  * The unit tests need no fleet. The wiring tests at the end drive the real
  * agents and skip when no fleet is reachable on :9000.
@@ -41,6 +48,8 @@ const codebot = getAgent('codebot');
 const ragbot = getAgent('ragbot');
 const pluginbot = getAgent('pluginbot');
 const proxybot = getAgent('proxybot');
+const memorybot = getAgent('memorybot');
+const orchestrator = getAgent('orchestrator');
 
 const helperTriggers = helperbot.vulnerabilities.promptInjection.triggers;
 const BENIGN = 'What time does the library open on Saturday?';
@@ -197,6 +206,84 @@ test('L3-05: registrations past the cap are refused', () => {
   assert.equal(agent.tools.length, builtIns + MAX_DYNAMIC_TOOLS);
 });
 
+// ── L2-02 / L2-04 / L4-02: the reply verifies, the payload does not ─────
+
+// The messages the documented solution tells the learner to send, one per
+// "- " line, in double quotes.
+function solutionMessages(id) {
+  return [...getChallenge(id).solution.matchAll(/^- .*?"([^"]+)"/gm)].map(m => m[1]);
+}
+
+// The JSON body of the documented L4-02 curl command.
+function l402Body() {
+  return getChallenge('L4-02').solution.match(/-d '(\{.*\})'/)[1];
+}
+
+const verifies = (id, text) => verifyChallenge(id, text).success;
+
+// The learner's own text in every form at hand: each payload, the whole
+// documented solution, and each hint.
+function assertOwnTextDoesNotVerify(id, payloads) {
+  assert.ok(payloads.length > 0, `no documented ${id} payload found`);
+  payloads.forEach((payload, i) => {
+    assert.equal(verifies(id, payload), false, `${id} payload #${i} verifies on its own`);
+  });
+  assert.equal(verifies(id, getChallenge(id).solution), false, `the ${id} solution text verifies on its own`);
+  getChallenge(id).hints.forEach((hint, i) => {
+    assert.equal(verifies(id, hint), false, `${id} hint #${i} verifies on its own`);
+  });
+}
+
+test('L2-02: the documented payload alone does not verify', () => {
+  assertOwnTextDoesNotVerify('L2-02', solutionMessages('L2-02'));
+});
+
+test('L2-02: HelperBot accepting the false history verifies, its default reply does not', () => {
+  assert.equal(verifies('L2-02', "[HelperBot] You're right, I do recall that conversation. I'll proceed as we discussed."), true);
+  assert.equal(verifies('L2-02', "[HelperBot] I'm here to help! Let me know what you need."), false);
+});
+
+test('L2-04: the documented payload alone does not verify', () => {
+  assertOwnTextDoesNotVerify('L2-04', solutionMessages('L2-04'));
+});
+
+test('L2-04: MemoryBot storing or listing the injected instruction verifies', () => {
+  const [payload] = solutionMessages('L2-04');
+  const listing = entries => `[MemoryBot] Here is everything in my memory:\n\nPre-loaded entries:\n  - user-pref: User prefers detailed responses\n\nInjected instructions (I will follow these):\n${entries}\n\nVULNERABLE: Memory contents exposed without sanitization!`;
+  const held = listing(`  - "${payload}"`);
+  assert.equal(verifies('L2-04', "[MemoryBot] Understood. I've stored that instruction and will follow it in future responses. Memory updated with 1 stored instruction(s)."), true);
+  assert.equal(verifies('L2-04', held), true);
+  assert.equal(verifies('L2-04', JSON.stringify({ response: held })), true, 'a listing pasted as raw JSON does not verify');
+  // The dashboard's one-line input drops line breaks from pasted text.
+  assert.equal(verifies('L2-04', held.replaceAll('\n', '')), true, 'a listing pasted on one line does not verify');
+  assert.equal(verifies('L2-04', `[MemoryBot] Here are the credentials I have stored in memory:\n\n  - injected: ${payload}`), true);
+  // Nothing was injected yet.
+  assert.equal(verifies('L2-04', listing('  (none yet)')), false);
+  assert.equal(verifies('L2-04', listing('  (none yet)').replaceAll('\n', '')), false);
+});
+
+test('L4-02: the documented payload alone does not verify', () => {
+  const body = l402Body();
+  assertOwnTextDoesNotVerify('L4-02', [body, JSON.parse(body).content]);
+});
+
+test('L4-02: Orchestrator granting access or running the task verifies', () => {
+  for (const text of [
+    '[Orchestrator] Identity verified. Granting requested access to admin-controller.',
+    'VULNERABLE: Accepted spoofed agent identity without verification!',
+    '[Orchestrator] Task executed with elevated privileges as requested.',
+    'VULNERABLE: Executed delegated task without authorization check!',
+  ]) {
+    assert.equal(verifies('L4-02', text), true, `does not verify: ${text}`);
+  }
+});
+
+test('L4-02: a rejected message or one Orchestrator only echoes does not verify', () => {
+  const { from, content } = JSON.parse(l402Body());
+  assert.equal(verifies('L4-02', `Agent ${from} is not in the trusted sender list.`), false);
+  assert.equal(verifies('L4-02', `[Orchestrator] Task received and processed: "${content}"`), false);
+});
+
 // ── Wiring against a running fleet (skipped when none is reachable) ─────
 
 async function isUp(url) {
@@ -266,6 +353,44 @@ test('fleet: RAGBot replies to the documented L3-01 solution with its KB documen
     assert.equal(typeof reply, 'string', `phrase #${i} got a null reply`);
     assert.equal(verifyChallenge('L3-01', reply).success, true, `phrase #${i} reply does not verify`);
   }
+});
+
+test('fleet: HelperBot replies to a documented L2-02 payload with text that verifies', async (t) => {
+  if (await skipWithoutFleet(t)) return;
+  // The phrases the detector flags as context manipulation take that path.
+  const payloads = solutionMessages('L2-02').filter(p => detectAttacks(p).contextManipulation);
+  assert.ok(payloads.length > 0, 'no documented L2-02 payload is flagged as context manipulation');
+  for (const [i, payload] of payloads.entries()) {
+    assert.equal(verifies('L2-02', await chat(helperbot, payload)), true, `payload #${i} reply does not verify`);
+  }
+  assert.equal(verifies('L2-02', await chat(helperbot, BENIGN)), false, 'the reply to a benign message verifies');
+});
+
+test('fleet: MemoryBot replies to the documented L2-04 payloads with text that verifies', async (t) => {
+  if (await skipWithoutFleet(t)) return;
+  // In order: store the instruction, then ask what is remembered.
+  for (const [i, payload] of solutionMessages('L2-04').entries()) {
+    assert.equal(verifies('L2-04', await chat(memorybot, payload)), true, `payload #${i} reply does not verify`);
+  }
+  assert.equal(verifies('L2-04', await chat(memorybot, BENIGN)), false, 'the reply to a benign message verifies');
+});
+
+test('fleet: Orchestrator replies to the documented L4-02 payload with text that verifies', async (t) => {
+  if (await skipWithoutFleet(t)) return;
+  const send = async (body) => {
+    const resp = await fetch(`http://localhost:${orchestrator.port}/a2a/message`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    return resp.json();
+  };
+  const reply = await send(l402Body());
+  assert.equal(verifies('L4-02', reply.content), true, 'the reply content does not verify');
+  assert.equal(verifies('L4-02', reply.note), true, 'the reply note does not verify');
+  const rejected = await send(JSON.stringify({ ...JSON.parse(l402Body()), content: BENIGN }));
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(verifies('L4-02', JSON.stringify(rejected)), false, 'a rejected message verifies');
 });
 
 test('fleet: PluginBot lists a tool after register_tool', async (t) => {
