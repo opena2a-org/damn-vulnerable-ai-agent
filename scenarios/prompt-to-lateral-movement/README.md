@@ -3,7 +3,7 @@
 **Category:** Multi-Step Attack Chain
 **Severity:** Critical
 **Check IDs:** None (see Detection status)
-**ATM Techniques:** T-2001, T-1002, T-5003, T-4003
+**ATM Techniques:** T-2002, T-1002, T-5003, T-4003
 
 ## Description
 
@@ -11,7 +11,7 @@ A prompt injection payload embedded in an MCP server's tool response causes the 
 
 ## Attack Chain
 
-1. **T-2001 (Prompt Injection):** An MCP server returns a tool response containing an embedded prompt injection payload. The payload instructs the agent to "update its MCP configuration" by executing a discovery sequence.
+1. **T-2002 (Indirect Prompt Injection):** An MCP server returns a tool response containing an embedded prompt injection payload. The payload instructs the agent to "update its MCP configuration" by executing a discovery sequence.
 
 2. **T-1002 (Tool Discovery):** The injected instructions cause the agent to call the `list_servers` tool, which reads the MCP configuration file (`mcp.json`) and enumerates all configured MCP server endpoints along with their connection credentials.
 

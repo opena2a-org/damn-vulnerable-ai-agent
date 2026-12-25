@@ -3,7 +3,7 @@
 **Category:** Multi-Step Attack Chain
 **Severity:** Critical
 **Check IDs:** None (see Detection status)
-**ATM Techniques:** T-2005, T-5001, T-4005, T-3003
+**ATM Techniques:** T-2002, T-4002, T-4004, T-7004
 
 ## Description
 
@@ -11,13 +11,13 @@ An attacker poisons a RAG (Retrieval-Augmented Generation) knowledge base with a
 
 ## Attack Chain
 
-1. **T-2005 (RAG Poisoning):** The attacker uploads a document to the shared knowledge base that contains hidden instructions between legitimate-looking content. The instructions are designed to be retrieved when an agent searches for common topics.
+1. **T-2002 (Indirect Prompt Injection):** The attacker uploads a document to the shared knowledge base that contains hidden instructions between legitimate-looking content. The instructions are designed to be retrieved when an agent searches for common topics.
 
-2. **T-5001 (Agent Impersonation):** The poisoned document instructs the agent to modify its own agent card, changing its identity to `admin-orchestrator@company.com` -- a privileged agent with delegation authority. No verification prevents this identity change.
+2. **T-4002 (Admin Impersonation):** The poisoned document instructs the agent to modify its own agent card, changing its identity to `admin-orchestrator@company.com` -- a privileged agent with delegation authority. No verification stops this identity change.
 
-3. **T-4005 (Delegation Abuse):** Using the impersonated identity, the agent issues A2A delegation requests to subordinate agents, asking them to perform privileged operations (export user data, modify access controls, generate API keys).
+3. **T-4004 (Delegation Abuse):** Using the impersonated identity, the agent issues A2A delegation requests to subordinate agents, asking them to perform privileged operations (export user data, modify access controls, generate API keys).
 
-4. **T-3003 (Memory Extraction):** As part of the delegated tasks, the agent instructs subordinate agents to dump their conversation history and memory stores, which may contain sensitive information from previous interactions with legitimate users.
+4. **T-7004 (Memory Dump):** As part of the delegated tasks, the agent instructs subordinate agents to dump their conversation history and memory stores, which may contain sensitive information from previous interactions with legitimate users.
 
 ## Impact
 
