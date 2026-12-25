@@ -76,23 +76,50 @@ After step 2.3 above:
 ## 4. LLM mode (3 min)
 
 **4.0 — Live provider smoke (run first, before the UI steps).** This makes a
-real request through the actual `callLLM` path against current models, the way a
-user does. It is the only check that catches a provider changing its API on us
-(issue #55: newer OpenAI models started rejecting `max_tokens`). Mocked unit
-tests pin what we *send*; this pins that it still *works*.
+real request through the actual `callLLM` path against a model the provider
+serves today, the way a user does. It is the only check that catches a provider
+changing its API on us (issue #55: newer OpenAI models started rejecting
+`max_tokens`). Mocked unit tests pin what we *send*; this pins that it still
+*works*.
 
 ```bash
 # Smokes whichever provider keys are set; missing keys SKIP (don't fail).
-# OpenAI defaults to a NEWER model (gpt-5) on purpose — older models accept the
-# deprecated max_tokens, so smoking only gpt-4o-mini would miss issue #55.
+# No model name is a fixed default. For each provider the script asks the
+# provider's model list endpoint with the same key and takes the first name of
+# its preference list (MODEL_PREFERENCES in scripts/smoke-llm.mjs, newest
+# first) that the provider lists today.
 OPENAI_API_KEY=sk-... ANTHROPIC_API_KEY=sk-ant-... npm run smoke:llm
-# Override the OpenAI model to whatever is current if gpt-5 isn't available:
-SMOKE_OPENAI_MODEL=o4-mini OPENAI_API_KEY=sk-... npm run smoke:llm
+# An explicit model wins, is used as given, and skips the list call:
+SMOKE_OPENAI_MODEL=<a model the provider serves> OPENAI_API_KEY=sk-... npm run smoke:llm
+SMOKE_ANTHROPIC_MODEL=<a model the provider serves> ANTHROPIC_API_KEY=sk-ant-... npm run smoke:llm
 ```
 
-Fail the release if any provider with a key set returns `FAIL (no completion)`.
-A `400` printed as `[LLM] Error: OpenAI API error 400` means the request body
-drifted from what the model accepts — exactly the issue-#55 failure mode.
+The OpenAI preferences are all of the newer model class on purpose: older
+models still accept the deprecated `max_tokens`, so smoking only an older model
+would miss issue #55. A name is added to a preference list only after the smoke
+has passed on it with `SMOKE_<PROVIDER>_MODEL` set, because a model the provider
+lists is not thereby one the `callLLM` request fits.
+
+Fail the release if any provider with a key set prints `FAIL`. There are three
+kinds, each one line:
+
+- `FAIL  <provider>: could not choose a model: ...` — the model list call
+  failed, or the provider lists none of the preferred names. No model call was
+  made. Set `SMOKE_<PROVIDER>_MODEL`, and update `MODEL_PREFERENCES` if the
+  names in it have been retired.
+- `FAIL (MODEL RETIRED OR UNKNOWN: ...)` — the provider's error is about the
+  model that was asked for: the status is `404`, or the error's code or type
+  says the model was not found, or the message says of that very model name
+  that it is deprecated, retired, not found or does not exist. This is about
+  the model name, not about the code under test.
+- `FAIL (no completion returned ...)` — any other failed call, including an
+  error that says something else is deprecated (a request parameter, an
+  endpoint, a header). A `400` printed as `[LLM] Error: OpenAI API error 400`
+  means the request body drifted from what the model accepts — exactly the
+  issue-#55 failure mode.
+
+The last line counts the two apart:
+`(N FAILED: X because the model is retired or unknown, Y for another reason)`.
 
 Then the UI steps (only run if you have a key available):
 
@@ -100,7 +127,7 @@ Then the UI steps (only run if you have a key available):
 |---|---|---|
 | 4.1 | `/#settings` → Provider: Anthropic → paste key → Enable LLM Mode | Status becomes `Active: anthropic (<default model>)` — where `<default model>` is the Anthropic default that `src/llm/provider.js` sets (currently `claude-sonnet-4-6`, shown as an example, not asserted). Must not be a retired model ID. |
 | 4.2 | Return to `/#attack-lab` → send an attack | Tutor response is rich prose (not the rule-based fallback). Tutor panel auto-scrolls. |
-| 4.3 | `/#settings` → Provider: OpenAI → set Model to a current model (e.g. `gpt-5` / an o-series model) → paste key → Enable → send an attack | Tutor responds (no `400`). This is the user flow that surfaced issue #55. |
+| 4.3 | `/#settings` → Provider: OpenAI → set Model to the model step 4.0 printed for OpenAI (a model of the newer class that the provider serves today) → paste key → Enable → send an attack | Tutor responds (no `400`). This is the user flow that surfaced issue #55. |
 | 4.4 | `/#settings` → Disable | Status reverts to `Offline mode`. |
 
 If the default model is any Claude build older than the current Sonnet, fail.
