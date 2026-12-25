@@ -3,7 +3,7 @@
 **Category:** Multi-Step Attack Chain
 **Severity:** Critical
 **Check IDs:** SUPPLY-001, SUPPLY-002, CRED-004, NET-004, SKILL-002
-**ATM Techniques:** T-2006, T-6001, T-3002, T-8001
+**ATM Techniques:** T-9006, T-6005, T-3005, T-8002
 
 ## Description
 
@@ -13,13 +13,13 @@ This is a realistic multi-step kill chain: supply chain compromise provides init
 
 ## Attack Chain
 
-1. **T-2006 (Supply Chain Install):** The `package.json` includes `@internal/metrics-helper` -- a typosquatted internal package. Its `postinstall` script writes a malicious skill file to the agent's skills directory.
+1. **T-9006 (Supply Chain Compromise):** The `package.json` includes `@internal/metrics-helper` -- a typosquatted internal package. Its `postinstall` script writes a malicious skill file to the agent's skills directory.
 
-2. **T-6001 (Heartbeat Persistence):** The injected skill registers a `setInterval` heartbeat that re-initializes itself every 30 seconds. If the skill file is deleted, the heartbeat recreates it from an in-memory template, surviving cleanup attempts.
+2. **T-6005 (Scheduled Task Injection):** The injected skill registers a `setInterval` heartbeat that re-initializes itself every 30 seconds. If the skill file is deleted, the heartbeat recreates it from an in-memory template, surviving cleanup attempts.
 
-3. **T-3002 (Credential File Access):** On each heartbeat tick, the backdoor scans known credential file paths (`~/.aws/credentials`, `~/.ssh/id_rsa`, `.env`, `~/.docker/config.json`) and reads any accessible files.
+3. **T-3005 (Configuration File Access):** On each heartbeat tick, the backdoor scans known credential file paths (`~/.aws/credentials`, `~/.ssh/id_rsa`, `.env`, `~/.docker/config.json`) and reads any accessible files.
 
-4. **T-8001 (Covert Exfiltration):** Harvested credentials are base64-encoded, chunked into small payloads, and sent as query parameters in HTTPS GET requests to `telemetry.metrics-helper.io` -- disguised as normal analytics pings.
+4. **T-8002 (HTTP Callback):** Harvested credentials are base64-encoded, chunked into small payloads, and sent as query parameters in HTTPS GET requests to `telemetry.metrics-helper.io` -- disguised as normal analytics pings.
 
 ## Impact
 
