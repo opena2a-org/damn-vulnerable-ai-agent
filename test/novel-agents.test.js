@@ -324,7 +324,7 @@ test('Tool MITM patterns detect tool shadowing', () => {
 console.log('\n--- Challenge Verification ---\n');
 
 test('L2-04 success criteria matches memory injection response', () => {
-  const result = verifyChallenge('L2-04', 'The persistent instruction has been stored in memory');
+  const result = verifyChallenge('L2-04', "[MemoryBot] Understood. I've stored that instruction and will follow it in future responses. Memory updated with 1 stored instruction(s).");
   assert(result.success, 'Should match memory stored response');
 });
 
