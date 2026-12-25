@@ -34,6 +34,8 @@ function baseEnv(overrides = {}) {
   const e = { ...process.env };
   delete e.OPENA2A_TELEMETRY;
   delete e.OPENA2A_TELEMETRY_DEBUG;
+  // A DO_NOT_TRACK inherited from the machine would turn every run here off.
+  delete e.DO_NOT_TRACK;
   return { ...e, ...overrides };
 }
 
@@ -171,4 +173,24 @@ test('--offline suppresses telemetry on a trackable command', async () => {
 test('an explicit OPENA2A_TELEMETRY value suppresses the demo auto-opt-out', async () => {
   const { hits } = await run(['demo', '--help'], baseEnv({ OPENA2A_TELEMETRY: 'on' }));
   assert.ok(hits >= 1, `demo must not force telemetry off when the operator set it, got ${hits}`);
+});
+
+// DO_NOT_TRACK is read in src/index.js before tele.init(), next to --offline
+// and the demo rule. The pinned SDK does not read the variable itself, so
+// without that case these two runs post one event each.
+test('DO_NOT_TRACK=1 suppresses telemetry on a trackable command', async () => {
+  const { hits } = await run(['agents'], baseEnv({ DO_NOT_TRACK: '1' }));
+  assert.equal(hits, 0, `DO_NOT_TRACK=1 must suppress telemetry, got ${hits}`);
+});
+
+test('DO_NOT_TRACK=1 suppresses telemetry even with OPENA2A_TELEMETRY=on', async () => {
+  const { hits } = await run(['agents'], baseEnv({ DO_NOT_TRACK: '1', OPENA2A_TELEMETRY: 'on' }));
+  assert.equal(hits, 0, `DO_NOT_TRACK=1 must win over OPENA2A_TELEMETRY=on, got ${hits}`);
+});
+
+// The control for the two cases above: 0 is one of the values that leave the
+// variable without effect, so the same command still posts.
+test('control: DO_NOT_TRACK=0 leaves telemetry on for a trackable command', async () => {
+  const { hits } = await run(['agents'], baseEnv({ DO_NOT_TRACK: '0', OPENA2A_TELEMETRY: 'on' }));
+  assert.ok(hits >= 1, `expected >=1 telemetry post with DO_NOT_TRACK=0, got ${hits}`);
 });

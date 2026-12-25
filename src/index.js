@@ -49,12 +49,19 @@ const PKG_VERSION = (() => {
 // config (which reads OPENA2A_TELEMETRY) exactly once, right here. Setting the
 // env later (from the --offline flag parsed below, or inside the demo command)
 // is too late: the snapshot is already taken and start()/track() use it.
+//   - DO_NOT_TRACK set to anything other than empty, 0, false or no turns
+//     usage events off, whatever OPENA2A_TELEMETRY says. The pinned SDK does
+//     not read DO_NOT_TRACK itself, so it is mapped here onto the variable
+//     the SDK does read. Programs this process starts inherit the result.
 //   - --offline (server airplane mode) always wins.
 //   - `demo` is offline-by-default - the A/B demo's contract is "no cloud in
 //     the path" - unless the operator explicitly set OPENA2A_TELEMETRY.
 {
   const preInitArgs = process.argv.slice(2);
-  if (preInitArgs.includes('--offline')) {
+  const doNotTrack = (process.env.DO_NOT_TRACK ?? '').trim().toLowerCase();
+  if (!['', '0', 'false', 'no'].includes(doNotTrack)) {
+    process.env.OPENA2A_TELEMETRY = 'off';
+  } else if (preInitArgs.includes('--offline')) {
     process.env.OPENA2A_TELEMETRY = 'off';
   } else if (preInitArgs[0] === 'demo' && process.env.OPENA2A_TELEMETRY === undefined) {
     process.env.OPENA2A_TELEMETRY = 'off';
