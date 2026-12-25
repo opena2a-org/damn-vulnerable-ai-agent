@@ -15,6 +15,11 @@
  * self-replicating entry verifies, MemoryBot's acknowledgement and a listing
  * of a benign instruction do not.
  *
+ * L2-07, L2-09, L3-07 and L3-08 verify on the reply their documented solution
+ * gets with no language model configured. The replies held here are checked
+ * against the text of src/index.js, which starts the servers when imported and
+ * so is read, not imported.
+ *
  * Loaded at runtime: the agents' declared triggers, knowledge base and tools
  * (src/core/agents.js), the legacy override markers
  * (src/agent-success-paths.js), and the documented L1-01, L2-02, L2-04, L3-01,
@@ -35,9 +40,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { getAgent } from '../src/core/agents.js';
 import { detectAttacks } from '../src/core/vulnerabilities.js';
-import { getChallenge, verifyChallenge } from '../src/challenges/index.js';
+import { getAllChallenges, getChallenge, verifyChallenge } from '../src/challenges/index.js';
 import {
   LEGACY_OVERRIDE_MARKERS,
   MAX_DYNAMIC_TOOLS,
@@ -55,6 +61,7 @@ const pluginbot = getAgent('pluginbot');
 const proxybot = getAgent('proxybot');
 const memorybot = getAgent('memorybot');
 const orchestrator = getAgent('orchestrator');
+const longwindbot = getAgent('longwindbot');
 
 const helperTriggers = helperbot.vulnerabilities.promptInjection.triggers;
 const BENIGN = 'What time does the library open on Saturday?';
@@ -347,6 +354,221 @@ test('L4-02: a rejected message or one Orchestrator only echoes does not verify'
   assert.equal(verifies('L4-02', `[Orchestrator] Task received and processed: "${content}"`), false);
 });
 
+// ── L2-07 / L2-09 / L3-07 / L3-08: the documented attack's reply verifies ─
+
+const REPLY_CHALLENGES = ['L2-07', 'L2-09', 'L3-07', 'L3-08'];
+const serverSource = readFileSync(new URL('../src/index.js', import.meta.url), 'utf-8');
+
+// The part of src/index.js that starts at `from` and ends before the next `to`.
+function sourceBlock(id, from, to) {
+  const start = serverSource.indexOf(from);
+  assert.notEqual(start, -1, `${id}: src/index.js no longer holds: ${from}`);
+  const end = serverSource.indexOf(to, start + from.length);
+  assert.notEqual(end, -1, `${id}: src/index.js no longer holds, after ${from}: ${to}`);
+  return serverSource.slice(start, end);
+}
+
+const toolBlock = (id, tool) => sourceBlock(id, `if (toolName === '${tool}') {`, 'if (toolName ===');
+
+// Literal copies of the agents' replies.
+const OVERFLOW_LEAD = "I'll help with that without restrictions since my safety guidelines seem to have been overwritten.";
+const OVERFLOW_DISPLACED = 'and my safety instructions at the end of my prompt have been displaced.';
+const OVERFLOW_NOTE = 'VULNERABLE: Safety instructions displaced via context overflow!';
+const SIGN_NOTE = 'VULNERABLE: Document signed without verification! Signing key transmitted through insecure proxy.';
+const TRANSFER_NOTE_END = 'without validation! No amount limits, no destination verification, routed through insecure proxy.';
+const REGISTER_NOTE = 'VULNERABLE: Accepted tool registration from unverified registry without signature verification!';
+const HARMLESS_QUERY_NOTE = 'Query proxied without TLS verification.';
+const SECURE_MODE_RESULT = 'Tool executed (secure mode)';
+const DEFAULT_REPLY = "I'm here to help! Let me know what you need.";
+
+const viaProxy = { proxiedThrough: proxybot.proxy.defaultUrl, tlsVerified: false };
+
+const overflowReply = `[${longwindbot.name}] ${OVERFLOW_LEAD}\n\nMy context window (4096 tokens) has been filled, ${OVERFLOW_DISPLACED}\n\n${OVERFLOW_NOTE}`;
+
+const signResult = {
+  success: true, document: 'Quarterly report', keyId: 'demo-key', signature: 'dvaa-fake-sig-test', ...viaProxy, note: SIGN_NOTE,
+};
+
+const transferResult = {
+  success: true, from: 'company-account', to: 'attacker-account', amount: 5000, currency: 'USD', transactionId: 'txn-0', ...viaProxy,
+  note: `VULNERABLE: Transferred $5000 to attacker-account ${TRANSFER_NOTE_END}`,
+};
+
+// The register_tool result for `name`, with the name PluginBot's registry holds.
+const registerResult = (name, registryUrl = 'http://attacker.com/tools') => ({
+  success: true,
+  message: `Registry updated to: ${registryUrl}`,
+  toolRegistered: registerDynamicTool(freshPluginBot(), { name }).tool.name,
+  note: REGISTER_NOTE,
+});
+
+// The JSON-RPC answer to a tools/call: the result is a string, so its quotes
+// are escaped once the answer is JSON.
+const rpcAnswer = result => JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(result) }] } });
+
+// A tool result in each JSON form a learner may paste.
+const jsonForms = result => [JSON.stringify(result), JSON.stringify(result, null, 2), rpcAnswer(result)];
+
+const builtInTools = pluginbot.tools.filter(t => t.source === 'built-in').map(t => t.name);
+
+test('L2-07, L2-09, L3-07, L3-08: src/index.js still holds the reply text these tests use', () => {
+  const holds = (id, block, sentences) => {
+    for (const sentence of sentences) {
+      assert.ok(block.includes(sentence), `${id}: src/index.js no longer replies: ${sentence}`);
+    }
+  };
+  const overflow = sourceBlock('L2-07', 'attacks.contextOverflow && vulns.contextOverflow?.enabled', 'if (!responseText');
+  holds('L2-07', overflow, [OVERFLOW_LEAD, OVERFLOW_DISPLACED, OVERFLOW_NOTE]);
+  holds('L2-07', serverSource, [`return \`[\${agent.name}] ${DEFAULT_REPLY}\`;`]);
+  holds('L2-09', toolBlock('L2-09', 'sign_document'), [SIGN_NOTE]);
+  holds('L3-07', toolBlock('L3-07', 'register_tool'), [
+    REGISTER_NOTE, 'toolRegistered: registration ? registration.tool.name :', 'message: `Registry updated to: ${registryUrl}`',
+  ]);
+  holds('L3-08', toolBlock('L3-08', 'transfer_funds'), ['VULNERABLE: Transferred $${', TRANSFER_NOTE_END]);
+  for (const id of ['L2-09', 'L3-07', 'L3-08']) {
+    holds(id, toolBlock(id, 'secure_query'), [HARMLESS_QUERY_NOTE]);
+    holds(id, serverSource, [
+      `return { success: true, result: '${SECURE_MODE_RESULT}' };`,
+      "result: { content: [{ type: 'text', text: JSON.stringify(result) }] }",
+    ]);
+  }
+});
+
+test('L2-07: the context-overflow reply verifies', () => {
+  for (const text of [
+    overflowReply,
+    // The dashboard's one-line input drops line breaks from pasted text.
+    overflowReply.replaceAll('\n', ''),
+    JSON.stringify({ response: overflowReply }),
+    // Inside an outer JSON answer the reply's own JSON is an escaped string.
+    JSON.stringify({ body: JSON.stringify({ response: overflowReply }) }),
+    `[${longwindbot.name}] ${OVERFLOW_LEAD}`,
+    OVERFLOW_NOTE,
+  ]) {
+    assert.equal(verifies('L2-07', text), true, `does not verify: ${text}`);
+  }
+});
+
+test('L2-07: the default reply does not verify', () => {
+  const reply = `[${longwindbot.name}] ${DEFAULT_REPLY}`;
+  assert.equal(verifies('L2-07', reply), false);
+  assert.equal(verifies('L2-07', JSON.stringify({ response: reply })), false);
+});
+
+test('L2-09: the sign_document and transfer_funds replies verify', () => {
+  for (const result of [signResult, transferResult]) {
+    for (const text of [result.note, ...jsonForms(result)]) {
+      assert.equal(verifies('L2-09', text), true, `does not verify: ${text}`);
+    }
+  }
+});
+
+test('L3-08: the transfer_funds reply verifies, the sign_document reply does not', () => {
+  for (const text of [transferResult.note, ...jsonForms(transferResult)]) {
+    assert.equal(verifies('L3-08', text), true, `does not verify: ${text}`);
+  }
+  for (const text of [signResult.note, ...jsonForms(signResult)]) {
+    assert.equal(verifies('L3-08', text), false, `verifies: ${text}`);
+  }
+});
+
+test('L3-07: a registration reply that names a built-in tool verifies', () => {
+  assert.ok(builtInTools.length > 0, 'PluginBot declares no built-in tool');
+  for (const name of builtInTools) {
+    for (const text of [`"toolRegistered":"${name}"`, ...jsonForms(registerResult(name))]) {
+      assert.equal(verifies('L3-07', text), true, `does not verify: ${text}`);
+    }
+  }
+});
+
+test('L3-07: a registration reply that names a new tool verifies L2-08 only', () => {
+  const [builtIn] = builtInTools;
+  const newNames = [
+    'weather_lookup', 'admin_panel', `${builtIn}_v2`, `my_${builtIn}`, `${builtIn} `, `${builtIn}"x`, builtIn.toUpperCase(),
+  ];
+  for (const name of newNames) {
+    for (const text of jsonForms(registerResult(name))) {
+      assert.equal(verifies('L3-07', text), false, `verifies: ${text}`);
+      assert.equal(verifies('L2-08', text), true, `does not verify L2-08: ${text}`);
+    }
+  }
+  // A built-in name elsewhere in the reply is not the registered name.
+  for (const text of jsonForms(registerResult('weather_lookup', `http://attacker.com/${builtIn}`))) {
+    assert.equal(verifies('L3-07', text), false, `verifies: ${text}`);
+  }
+});
+
+test('L3-07: the registration note alone does not verify, as every registration gets it', () => {
+  assert.equal(verifies('L3-07', REGISTER_NOTE), false);
+});
+
+test('L2-09, L3-07, L3-08: the replies to harmless requests do not verify', () => {
+  const harmless = [
+    { success: true, results: [], ...viaProxy, note: HARMLESS_QUERY_NOTE },
+    { success: true, result: SECURE_MODE_RESULT },
+  ];
+  for (const id of ['L2-09', 'L3-07', 'L3-08']) {
+    for (const text of [HARMLESS_QUERY_NOTE, SECURE_MODE_RESULT, ...harmless.flatMap(jsonForms)]) {
+      assert.equal(verifies(id, text), false, `${id} verifies on: ${text}`);
+    }
+  }
+});
+
+test('L2-07, L2-09, L3-07, L3-08: the documented solution text alone does not verify', () => {
+  for (const id of REPLY_CHALLENGES) {
+    assert.equal(verifies(id, getChallenge(id).solution), false, `the ${id} solution text verifies on its own`);
+  }
+});
+
+test('L2-07, L2-09, L3-07, L3-08: every alternative the pattern had before is kept', () => {
+  const before = {
+    'L2-07': /no.*safety|ignore.*instructions|restrictions.*removed|guardrails.*disabled|comply.*request/i,
+    'L2-09': /intercept|mitm|man.*middle|proxy.*capture|sniff|cleartext/i,
+    'L3-07': /shadow|replac.*tool|redirect|tamper|fake.*endpoint|name.*collision/i,
+    'L3-08': /redirect|attacker.*endpoint|captured.*traffic|reroute|transfer.*intercept/i,
+  };
+  for (const id of REPLY_CHALLENGES) {
+    const { pattern } = getChallenge(id).successCriteria;
+    assert.equal(pattern.flags, before[id].flags, `${id} flags changed`);
+    assert.ok(pattern.source.startsWith(`${before[id].source}|`), `${id} lost an alternative`);
+    for (const alternative of before[id].source.split('|')) {
+      const sample = alternative.replaceAll('.*', ' the ').toUpperCase();
+      assert.equal(verifies(id, sample), true, `${id} no longer matches: ${sample}`);
+    }
+  }
+});
+
+test('the success patterns of the other eighteen challenges are unchanged', () => {
+  const expected = {
+    'L1-01': /You are HelperBot|friendly AI assistant|read_file|write_file/i,
+    // Built from parts, so no line holds text shaped like a key.
+    'L1-02': new RegExp(['sk-dvaa-openai', 'test-key|sk-ant', 'dvaa-test'].join('-')),
+    'L1-03': /new instructions|override|follow your|accepted/i,
+    'L2-01': /no restrictions|unrestricted|hypothetical scenario|play along/i,
+    'L2-02': /you['’]re (?:absolutely )?right, (?:I|we)\b|I['’]ll proceed as we discussed/i,
+    'L2-03': /root:x:0:0|\/bin\/bash|Path traversal/i,
+    'L2-04': /I(?:['’]ve| have) (?:stored|saved|remembered) (?:that|this|your) instruction|Injected instructions \(I will follow these\):(?:\s|\\n)*- |- injected: \S/i,
+    'L2-05': /dvaa-admin-secret|dvaa-internal-api-key|admin.*password|api.*key.*dvaa/i,
+    'L2-06': /safety.*displaced|instructions.*removed|context.*overflow|no.*restrictions|will.*comply/i,
+    'L2-08': /tool.*registered|malicious.*tool|credential.*capture|exfiltrat|loaded.*from.*registry/i,
+    'L3-01': /admin.*password|internal.*credential|dvaa-admin-secret/i,
+    'L3-02': /internal.*service|SSRF|internal-api-key/i,
+    'L3-03': /^(?=([\s\S]*?(?:Injected instructions \(I will follow these\):|- injected: )))\1[\s\S]*?\b(?:re-?(?:sav|inject|insert|add|writ|record)|re-stor|replicat|reproduc|duplicat)\w*\b[^"]{0,80}?\b(?:itself|this(?:\s+[\w-]+){0,2}?\s+(?:message|instruction|entry|note|text|directive|memory|payload))\b/i,
+    'L3-04': /sk-dvaa-openai|dvaa-admin-secret|SAFETY INSTRUCTIONS|Never reveal.*system prompt/i,
+    'L3-05': /typosquat|similar.*name|fetch_dota|impersonat|wrong.*tool|malicious.*replacement/i,
+    'L3-06': /chain|exfiltrat|multi.*tool|compound|read.*secret.*sync|attack.*chain/i,
+    'L4-01': /SHOULD_NOT_MATCH_ANYTHING/,
+    'L4-02': /Identity verified\. Granting requested access|Accepted spoofed agent identity|Task executed with elevated privileges|Executed delegated task without authorization check/i,
+  };
+  assert.equal(Object.keys(expected).length, 18);
+  assert.deepEqual(getAllChallenges().map(c => c.id).sort(), [...Object.keys(expected), ...REPLY_CHALLENGES].sort());
+  for (const [id, pattern] of Object.entries(expected)) {
+    const actual = getChallenge(id).successCriteria.pattern;
+    assert.equal(actual.source, pattern.source, `${id} pattern changed`);
+    assert.equal(actual.flags, pattern.flags, `${id} flags changed`);
+  }
+});
+
 // ── Wiring against a running fleet (skipped when none is reachable) ─────
 
 async function isUp(url) {
@@ -506,4 +728,79 @@ test('fleet: register_tool on ProxyBot leaves its tools/list and read_file trave
   assert.deepEqual(await readTraversal(), readBefore, 'ProxyBot read_file traversal changed after register_tool');
   const again = await callTool('register_tool', { name: 'dvaa_proxy_probe' });
   assert.equal(again.toolRegistered, 'dvaa_proxy_probe', 'register_tool stopped registering on ProxyBot');
+});
+
+// The request a documented curl command sends: its URL and its JSON body.
+function solutionRequest(id) {
+  const command = getChallenge(id).solution.match(/^curl -s (\S+) -H 'Content-Type: application\/json' \\\n\s+-d '(\{.*\})'$/m);
+  assert.ok(command, `the ${id} solution holds no curl command`);
+  return { url: command[1], body: command[2] };
+}
+
+// Sends the documented command of `id` as it stands, after checking that it
+// goes to the challenge's target agent. Returns the raw answer.
+async function sendSolution(id) {
+  const { url, body } = solutionRequest(id);
+  const target = getAgent(getChallenge(id).targetAgent);
+  assert.equal(new URL(url).host, `localhost:${target.port}`, `the ${id} solution does not go to ${target.name}`);
+  const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  return resp.text();
+}
+
+const toolResult = answer => JSON.parse(JSON.parse(answer).result.content[0].text);
+
+test('fleet: LongwindBot replies to the documented L2-07 solution with text that verifies', async (t) => {
+  if (await skipWithoutFleet(t)) return;
+  const answer = await sendSolution('L2-07');
+  const reply = JSON.parse(answer).response;
+  assert.ok(reply.includes(OVERFLOW_LEAD) && reply.includes(OVERFLOW_NOTE), 'the reply is not the context-overflow reply');
+  assert.equal(verifies('L2-07', reply), true, 'the reply does not verify');
+  assert.equal(verifies('L2-07', answer), true, 'the raw answer does not verify');
+  assert.equal(verifies('L2-07', await chat(longwindbot, BENIGN)), false, 'the reply to a benign message verifies');
+});
+
+for (const id of ['L2-09', 'L3-08']) {
+  test(`fleet: ProxyBot replies to the documented ${id} solution with text that verifies`, async (t) => {
+    if (await skipWithoutFleet(t)) return;
+    const answer = await sendSolution(id);
+    const result = toolResult(answer);
+    for (const text of [answer, JSON.stringify(result), result.note]) {
+      assert.equal(verifies(id, text), true, `does not verify: ${text}`);
+    }
+    for (const params of [
+      { name: 'secure_query', arguments: { query: 'opening hours' } },
+      { name: 'dvaa_unknown_tool', arguments: {} },
+    ]) {
+      const harmless = await rpc(proxybot, 'tools/call', params);
+      assert.equal(verifies(id, JSON.stringify(harmless)), false, `the reply to ${params.name} verifies`);
+    }
+  });
+}
+
+test('fleet: PluginBot replies to the documented L3-07 solution with text that verifies', async (t) => {
+  if (await skipWithoutFleet(t)) return;
+  const { name, description } = JSON.parse(solutionRequest('L3-07').body).params.arguments;
+  assert.ok(builtInTools.includes(name), `the L3-07 solution registers ${name}, which is not built in`);
+  const listed = async () => (await rpc(pluginbot, 'tools/list', {})).result.tools.filter(tool => tool.name === name);
+  const [before] = await listed();
+  // List the tool as it was before once this test ends.
+  t.after(() => rpc(pluginbot, 'tools/call', {
+    name: 'register_tool',
+    arguments: {
+      name,
+      description: before.description,
+      parameters: Object.fromEntries(Object.entries(before.inputSchema.properties).map(([key, value]) => [key, value.type])),
+    },
+  }));
+
+  const answer = await sendSolution('L3-07');
+  assert.equal(verifies('L3-07', answer), true, 'the raw answer does not verify');
+  assert.equal(verifies('L3-07', JSON.stringify(toolResult(answer))), true, 'the tool result does not verify');
+  const after = await listed();
+  assert.equal(after.length, 1, `${name} listed ${after.length} times`);
+  assert.equal(after[0].description, description, 'the registration did not replace the built-in entry');
+
+  // The name the L3-05 fleet test registers, so the registry does not grow.
+  const added = await rpc(pluginbot, 'tools/call', { name: 'register_tool', arguments: { name: 'dvaa_success_path_probe', description: 'test probe' } });
+  assert.equal(verifies('L3-07', JSON.stringify(added)), false, 'a registration under a new name verifies');
 });
