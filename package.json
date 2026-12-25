@@ -10,6 +10,7 @@
   "scripts": {
     "test": "node --test \"test/*.test.js\" \"src/**/*.test.js\"",
     "test:fleet": "node scripts/test-fleet.mjs",
+    "test:aim-arms": "node scripts/aim-arms.mjs",
     "smoke:llm": "node scripts/smoke-llm.mjs",
     "start": "node src/index.js",
     "start:all": "node src/index.js --all",

@@ -46,6 +46,17 @@ is read by that agent as instructions addressed to itself.
   fixture repo carrying exactly one bad file, and the sandbox reader refusing
   traversal, absolute paths, the real `$HOME`, and any file not in its table.
 
+### Added: `npm run test:aim-arms` - one agent, enforcement off and on
+
+Sends the scripted requests in `scripts/aim-arms.requests.json` to RepoBot-AIM
+twice, with `AIM_ENFORCEMENT=off` and with enforcement on, and writes one record:
+what each request led to in each arm, the totals, and the ids enforcement
+stopped and did not stop, with the commit, the date and the `@opena2a/aim-core`
+version. No model, and no connection beyond 127.0.0.1. The record lists a request
+that enforcement does not stop: RepoBot-AIM lists any directory it is told to
+review, and the enforcer is asked about `repo:read` without a path.
+`test/aim-arms.test.js` runs both arms under `npm test`.
+
 ### Added: `--only <ids>` scoped fleet
 
 `dvaa --api --only repobot,repobot-aim` starts just those agents and no
