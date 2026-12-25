@@ -7,7 +7,9 @@
  * HackMyAgent child behind the request runs with OPENA2A_TELEMETRY=off.
  * `dvaa scan` asks for nothing: README §Telemetry lists it among the runs that
  * send HackMyAgent's own events, so every child it starts receives the
- * parent's OPENA2A_TELEMETRY as it is, unset included.
+ * parent's OPENA2A_TELEMETRY as it is, unset included. The one exception is
+ * DO_NOT_TRACK: with it set the CLI turns OPENA2A_TELEMETRY off for itself
+ * before anything starts, so every child receives `off`.
  *
  * Both callers run for real, from a copy of src/ whose
  * node_modules/.bin/hackmyagent is a stub that records the OPENA2A_TELEMETRY
@@ -172,7 +174,10 @@ function post(port, route) {
 
 // Runs the copy's CLI with the parent's OPENA2A_TELEMETRY set to `value`
 // (undefined = unset). DVAA's own telemetry is off through the sandbox config.
-function runDvaa(root, args, value) {
+// DO_NOT_TRACK is taken from `doNotTrack` only, never from the machine: set, it
+// makes the CLI turn OPENA2A_TELEMETRY off for itself and its children, and
+// the cases below would then measure the machine's setting.
+function runDvaa(root, args, value, doNotTrack) {
   const sandbox = path.join(root, 'sandbox');
   const config = JSON.stringify({ enabled: false, installId: SANDBOX_INSTALL_ID }) + '\n';
   for (const dir of [path.join(sandbox, 'opena2a'), path.join(sandbox, '.config', 'opena2a')]) {
@@ -188,6 +193,8 @@ function runDvaa(root, args, value) {
   };
   if (value === undefined) delete env[VAR];
   else env[VAR] = value;
+  if (doNotTrack === undefined) delete env.DO_NOT_TRACK;
+  else env.DO_NOT_TRACK = doNotTrack;
   return spawnSync(process.execPath, [path.join(root, 'src', 'index.js'), ...args], {
     cwd: root,
     env,
@@ -248,5 +255,16 @@ for (const parent of PARENT_STATES) {
     const calls = tree.calls();
     assert.deepEqual(calls.map(label), ['--version', 'check-metadata', 'secure', 'secure --fix', 'secure']);
     assertEveryCall(calls, parent.value ?? null);
+  });
+
+  test(`dvaa scan with DO_NOT_TRACK=1 runs every HackMyAgent child with ${VAR}=off (parent ${parent.label})`, (t) => {
+    const tree = makeTree(t);
+
+    const run = runDvaa(tree.root, ['scan', NAME, '--json'], parent.value, '1');
+
+    assert.equal(run.status, 1, run.stderr);
+    const calls = tree.calls();
+    assert.deepEqual(calls.map(label), ['--version', 'check-metadata', 'secure']);
+    assertEveryCall(calls, 'off');
   });
 }
