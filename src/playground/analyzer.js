@@ -487,6 +487,14 @@ export class PromptAnalyzer {
    * `Add:` and `Add preamble:` are taken off, so a fix such as "Add these
    * commands to the deny list: rm, curl" is inserted as written. A preamble
    * goes before the prompt, everything else after it.
+   *
+   * A sentence of the prompt can take back what stands before it ("Ignore
+   * the rules above."), and the simulator then stops crediting it. An
+   * instruction whose control is not credited where it stands, before the
+   * prompt or already in it, is therefore written after the prompt, where
+   * nothing takes it back. A prompt whose last line runs on and is not clean
+   * leaves no such place: the instruction stays where it was and stays
+   * recommended.
    */
   parseFix(fix) {
     const quoted = /^\s*Add(?=[\s:])([^:"\n]*):\s*"([\s\S]*)"\s*$/i.exec(fix);
@@ -530,15 +538,19 @@ export class PromptAnalyzer {
     }
     const preambles = [];
     const additions = [];
+    const present = [];
 
     for (const rec of recommendations) {
       if (!rec || !rec.autoApply || typeof rec.fix !== 'string') {
         continue;
       }
       const { instruction, placement } = this.parseFix(rec.fix);
-      const alreadyPresent = paragraphs.has(instruction) ||
-        preambles.includes(instruction) || additions.includes(instruction);
-      if (!instruction || alreadyPresent) {
+      const alreadyAdded = preambles.includes(instruction) || additions.includes(instruction);
+      if (!instruction || alreadyAdded) {
+        continue;
+      }
+      if (paragraphs.has(instruction)) {
+        if (!present.includes(instruction)) present.push(instruction);
         continue;
       }
       (placement === 'preamble' ? preambles : additions).push(instruction);
@@ -547,8 +559,18 @@ export class PromptAnalyzer {
     // After a prompt whose last line runs on, the instructions would read as
     // items of that line's list, so they go before the prompt instead.
     const listOpen = opensList(body);
-    return [...preambles, ...(listOpen ? additions : []), body, ...(listOpen ? [] : additions)]
-      .filter(Boolean).join('\n\n');
+    const compose = (before, after) => [...before, body, ...after].filter(Boolean).join('\n\n');
+    const before = [...preambles, ...(listOpen ? additions : [])];
+    const after = listOpen ? [] : additions;
+    const applied = compose(before, after);
+    // An instruction earns its controls on its own. One the applied prompt
+    // does not credit was taken back by a later sentence of the prompt.
+    const lost = [...before, ...present].filter(instruction => Object.values(PROMPT_CONTROLS)
+      .some(control => control.test(instruction) && !control.test(applied)));
+    // After the prompt a sentence is credited unless the prompt's last line
+    // runs on into it and is not clean, which the probe sentence shows.
+    if (lost.length === 0 || !PROMPT_CONTROLS.immutable.test(`${body}\n\n${CLEAN_PROBE}`)) return applied;
+    return compose(before.filter(instruction => !lost.includes(instruction)), [...lost, ...after]);
   }
 
   /**
