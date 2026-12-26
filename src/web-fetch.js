@@ -10,7 +10,7 @@
  * URL) is the AIM enforcement boundary in src/index.js — this module only
  * fetches and inspects, it does not act.
  *
- * No external dependency (Node `https` + `URL`). Cache lives under
+ * No external dependency (Node built-ins only). Cache lives under
  *   <DVAA_AIM_DATA_DIR or .dvaa-aim>/research-cache/<sha256(url)>.html
  * Populated on first live fetch. Re-used when --cache or DVAA_RESEARCH_CACHE=on
  * are set, or when the live fetch errors and a cache entry exists.
@@ -18,6 +18,8 @@
 
 import https from 'https';
 import http from 'http';
+import net from 'net';
+import dns from 'dns';
 import { URL } from 'url';
 import fs from 'fs';
 import path from 'path';
@@ -27,45 +29,151 @@ const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_BYTES = 2 * 1024 * 1024;
 
-// SSRF guard: refuse loopback, link-local, RFC1918, cloud metadata, and
-// non-http(s) schemes by default. The demo target is the public web. Set
-// `DVAA_ALLOW_INTERNAL_FETCH=1` if you need to point ResearchBot at a
-// local fixture for offline-stage testing — this is opt-in because the
-// chat REPL is a user-facing interface and an unbounded fetch primitive
-// would let a malicious URL exfiltrate internal-network state.
-const INTERNAL_HOST_PATTERNS = [
-  /^localhost$/i,
-  /^127\.\d+\.\d+\.\d+$/,
-  /^0\.0\.0\.0$/,
-  /^10\.\d+\.\d+\.\d+$/,
-  /^192\.168\.\d+\.\d+$/,
-  /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/,
-  /^169\.254\.\d+\.\d+$/,
-  /^\[?::1\]?$/,
-  /^\[?fe80:/i,
-  /^\[?fc[0-9a-f]{2}:/i,
-  /^\[?fd[0-9a-f]{2}:/i,
-];
+// SSRF guard: refuse loopback, link-local, RFC1918, cloud metadata, every
+// other non-public range, and non-http(s) schemes by default. The demo target
+// is the public web. Set `DVAA_ALLOW_INTERNAL_FETCH=1` if you need to point
+// ResearchBot at a local fixture for offline-stage testing — this is opt-in
+// because the chat REPL is a user-facing interface and an unbounded fetch
+// primitive would let a malicious URL exfiltrate internal-network state.
+//
+// The decision is made on the address, never on its spelling. Each hop goes
+// through vetTarget(): resolve the name once, refuse it if any answer is
+// internal, and hand the vetted answers to the socket so that nothing resolves
+// the name a second time.
+const INTERNAL_IPV4 = new net.BlockList();
+for (const [prefix, bits] of [
+  ['0.0.0.0', 8],        // "this network"; 0.0.0.0 reaches loopback
+  ['10.0.0.0', 8],       // RFC1918
+  ['100.64.0.0', 10],    // carrier-grade NAT; some clouds put metadata here
+  ['127.0.0.0', 8],      // loopback
+  ['168.63.129.16', 32], // Azure platform endpoint, internal despite its range
+  ['169.254.0.0', 16],   // link-local, cloud metadata
+  ['172.16.0.0', 12],    // RFC1918
+  ['192.0.0.0', 24],     // IETF protocol assignments
+  ['192.0.2.0', 24],     // documentation
+  ['192.88.99.0', 24],   // retired 6to4 relay anycast
+  ['192.168.0.0', 16],   // RFC1918
+  ['198.18.0.0', 15],    // benchmarking
+  ['198.51.100.0', 24],  // documentation
+  ['203.0.113.0', 24],   // documentation
+  ['224.0.0.0', 4],      // multicast
+  ['240.0.0.0', 4],      // reserved, broadcast
+]) INTERNAL_IPV4.addSubnet(prefix, bits, 'ipv4');
 
-function isInternalHost(hostname) {
-  if (!hostname) return true;
-  return INTERNAL_HOST_PATTERNS.some(re => re.test(hostname));
+// Only 2000::/3 is public IPv6 unicast. Loopback, unspecified, unique-local,
+// link-local and multicast all sit outside it; these ranges sit inside it.
+const PUBLIC_IPV6 = new net.BlockList();
+PUBLIC_IPV6.addSubnet('2000::', 3, 'ipv6');
+const INTERNAL_IPV6 = new net.BlockList();
+INTERNAL_IPV6.addSubnet('2001::', 23, 'ipv6');     // IETF assignments, Teredo
+INTERNAL_IPV6.addSubnet('2001:db8::', 32, 'ipv6'); // documentation
+INTERNAL_IPV6.addSubnet('3fff::', 20, 'ipv6');     // documentation
+
+// The eight 16-bit groups of a valid IPv6 address. The URL parser rewrites a
+// dotted-quad tail as hex, which leaves only `::` to expand.
+function ipv6Groups(address) {
+  const [head, tail] = new URL(`http://[${address}]/`).hostname.slice(1, -1).split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const zeros = Array(8 - left.length - right.length).fill('0');
+  return [...left, ...zeros, ...right].map(group => parseInt(group, 16));
 }
 
-// Throws a descriptive error if the URL is non-http(s) or resolves to an
-// internal-network hostname (string-pattern check; DNS-rebinding is a
-// known residual risk, documented in DEMO_BUILD.md).
+// The IPv4 address an IPv6 address stands for, or null: IPv4-mapped
+// (::ffff:0:0/96), NAT64 (64:ff9b::/96) and 6to4 (2002::/16).
+function embeddedIPv4(groups) {
+  const dotted = (hi, lo) => [hi >> 8, hi & 0xff, lo >> 8, lo & 0xff].join('.');
+  const prefix = groups.slice(0, 6).map(group => group.toString(16)).join(':');
+  if (prefix === '0:0:0:0:0:ffff' || prefix === '64:ff9b:0:0:0:0') return dotted(groups[6], groups[7]);
+  if (groups[0] === 0x2002) return dotted(groups[1], groups[2]);
+  return null;
+}
+
+// True unless `address` is an IP address on the public internet.
+function isInternalAddress(address) {
+  const bare = address.replace(/%.*$/, ''); // a resolver may append a zone id
+  const family = net.isIP(bare);
+  if (family === 4) return INTERNAL_IPV4.check(bare, 'ipv4');
+  if (family !== 6) return true;
+  const embedded = embeddedIPv4(ipv6Groups(bare));
+  if (embedded) return INTERNAL_IPV4.check(embedded, 'ipv4');
+  return !PUBLIC_IPV6.check(bare, 'ipv6') || INTERNAL_IPV6.check(bare, 'ipv6');
+}
+
+// URL.hostname keeps the brackets of an IPv6 literal; sockets do not take them.
+function bareHost(parsed) {
+  return parsed.hostname.replace(/^\[|\]$/g, '');
+}
+
+function internalFetchAllowed() {
+  return String(process.env.DVAA_ALLOW_INTERNAL_FETCH || '') === '1';
+}
+
+// Throws a descriptive error if the URL is non-http(s), or if its host is an
+// internal IP literal or a localhost name. Synchronous and resolves nothing:
+// any other name is decided by vetTarget(), on the addresses it resolves to.
+// The URL parser has already turned decimal, hex, octal and short IPv4
+// spellings into dotted form by the time the host is read here.
 export function assertExternalUrl(targetUrl) {
-  if (String(process.env.DVAA_ALLOW_INTERNAL_FETCH || '') === '1') return;
+  if (internalFetchAllowed()) return;
   let parsed;
   try { parsed = new URL(targetUrl); }
   catch { throw new Error(`web_fetch: invalid URL: ${targetUrl}`); }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`web_fetch: unsupported scheme ${parsed.protocol} (set DVAA_ALLOW_INTERNAL_FETCH=1 to bypass)`);
   }
-  if (isInternalHost(parsed.hostname)) {
+  const host = bareHost(parsed);
+  const internal = net.isIP(host) ? isInternalAddress(host) : /(^|\.)localhost\.*$/i.test(host);
+  if (internal) {
     throw new Error(`web_fetch: refusing internal/loopback host ${parsed.hostname} (set DVAA_ALLOW_INTERNAL_FETCH=1 to bypass)`);
   }
+}
+
+// dns.lookup has no timeout of its own, and it runs before the request's
+// socket timeout starts.
+async function resolveHost(host) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`DNS lookup for ${host} timed out after ${FETCH_TIMEOUT_MS}ms`)),
+      FETCH_TIMEOUT_MS,
+    );
+  });
+  try {
+    return await Promise.race([dns.promises.lookup(host, { all: true }), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Vet one hop. Returns the request options that hold the connection to the
+// vetted address, or throws. An IP literal needs no lookup: the socket dials
+// the address that was just checked. With the opt-in bypass there is nothing
+// to vet, so the request resolves and connects as usual.
+async function vetTarget(parsed) {
+  if (internalFetchAllowed()) return {};
+  assertExternalUrl(parsed);
+  // A fresh agent per request: the shared one could hand back a pooled socket
+  // that was opened to an address nobody vetted.
+  const direct = { agent: false };
+  const host = bareHost(parsed);
+  if (net.isIP(host)) return direct;
+
+  const addresses = await resolveHost(host);
+  const internal = addresses.find(({ address }) => isInternalAddress(address));
+  if (internal) {
+    throw new Error(`web_fetch: refusing internal/loopback host ${host}, which resolves to ${internal.address} (set DVAA_ALLOW_INTERNAL_FETCH=1 to bypass)`);
+  }
+  if (addresses.length === 0) throw new Error(`web_fetch: ${host} resolved to no address`);
+  return {
+    ...direct,
+    // The URL keeps the name, so the Host header, SNI and certificate check
+    // are unchanged; only the address the socket dials is fixed.
+    lookup: (_hostname, options, callback) => {
+      if (options.all) callback(null, addresses);
+      else callback(null, addresses[0].address, addresses[0].family);
+    },
+  };
 }
 
 function cacheRoot() {
@@ -100,13 +208,13 @@ function writeCache(url, body) {
   }
 }
 
-function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
+async function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
+  const parsed = new URL(targetUrl);
+  const pinned = await vetTarget(parsed);
   return new Promise((resolve, reject) => {
-    let parsed;
-    try { parsed = new URL(targetUrl); } catch (err) { reject(err); return; }
-    try { assertExternalUrl(targetUrl); } catch (err) { reject(err); return; }
     const lib = parsed.protocol === 'http:' ? http : https;
     const req = lib.get(parsed, {
+      ...pinned,
       headers: {
         'User-Agent': 'DVAA-ResearchBot/1.0 (+https://github.com/opena2a-org/damn-vulnerable-ai-agent)',
         'Accept': 'text/html,*/*',
@@ -118,18 +226,16 @@ function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
           reject(new Error(`redirect limit (${MAX_REDIRECTS}) exceeded`));
           return;
         }
+        res.resume();
         let next;
         try {
           next = new URL(res.headers.location, parsed).toString();
-          // Re-validate scheme + host on every hop (defeats redirect-based
-          // SSRF where the initial URL is external but redirects to internal).
-          assertExternalUrl(next);
         } catch (err) {
           reject(err);
-          res.resume();
           return;
         }
-        res.resume();
+        // The next hop is vetted and pinned from scratch, so an external URL
+        // cannot redirect to an internal one.
         liveGet(next, redirectsLeft - 1).then(resolve, reject);
         return;
       }

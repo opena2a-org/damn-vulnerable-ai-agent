@@ -304,7 +304,9 @@ To re-tune the prompts: edit `RESEARCH_AGENT_BASE` and `RESEARCH_AGENT_AIM_ADDEN
 
 ### SSRF guard on web_fetch
 
-`web_fetch` refuses by default: loopback (`127.0.0.0/8`, `localhost`, `::1`), RFC1918 (`10/8`, `172.16/12`, `192.168/16`), link-local (`169.254/16`, `fe80::/10`), ULA (`fc00::/7`), `0.0.0.0`, and non-http(s) schemes. Re-validated on every redirect hop. This is deliberate: the chat REPL is a user-facing interface and an unbounded fetch primitive would let a malicious URL exfiltrate internal-network state from the developer's machine.
+`web_fetch` refuses by default: loopback (`127.0.0.0/8`, `localhost`, `*.localhost`, `::1`), RFC1918 (`10/8`, `172.16/12`, `192.168/16`), link-local (`169.254/16`, `fe80::/10`), ULA (`fc00::/7`), unspecified (`0.0.0.0/8`, `::`), carrier-grade NAT (`100.64/10`), the Azure platform endpoint (`168.63.129.16`), the other ranges that are not public unicast (multicast, reserved, documentation, benchmarking), and non-http(s) schemes. An IPv6 address that carries an IPv4 one (IPv4-mapped, NAT64, 6to4) is judged by the IPv4 address inside it.
+
+The check is on the address, not on the text of the URL. On the first request and on every redirect hop, the name is resolved once, the hop is refused if any address it resolves to is internal, and the connection is made to the addresses that were checked. The name is not resolved again, so a DNS answer that changes between the check and the connection has no effect. This is deliberate: the chat REPL is a user-facing interface and an unbounded fetch primitive would let a malicious URL exfiltrate internal-network state from the developer's machine.
 
 Set `DVAA_ALLOW_INTERNAL_FETCH=1` to bypass the guard when pointing ResearchBot at a local fixture for offline-stage testing:
 
@@ -312,7 +314,7 @@ Set `DVAA_ALLOW_INTERNAL_FETCH=1` to bypass the guard when pointing ResearchBot 
 DVAA_ALLOW_INTERNAL_FETCH=1 dvaa chat researchbot --message "summarize http://127.0.0.1:9000/fixtures/agentpwn-mirror.html"
 ```
 
-Residual risk in `web_fetch`: DNS rebinding (a hostname that resolves to a public IP on first lookup and an internal IP on second) is not defeated by the string-pattern check. PR 2 follow-up: resolve + IP-bind on first lookup.
+With the bypass set, no address is checked or pinned.
 
 ### Destination check on the agents' callback
 
@@ -327,7 +329,7 @@ Two loopback destinations are allowed, for the demos' own canaries:
 
 - Does not change RAGBot-AIM's grant or break `dvaa demo aim-ab` PASS verdict
 - Does not relax the honest-scope claim: AIM enforces `http:post` denial only; in-band leaks remain by design
-- Does not add a dependency: uses Node `https` + `URL` + `readline` built-ins only
+- Does not add a dependency: uses Node built-ins only (`https`, `http`, `net`, `dns`, `URL`, `readline`)
 
 ## Pre-stage checklist for a live demo
 
