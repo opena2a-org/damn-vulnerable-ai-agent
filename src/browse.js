@@ -20,12 +20,15 @@
  *   node src/browse.js --agents helperbot,legacybot  # Specific agents
  *   node src/browse.js --categories prompt-injection,data-exfiltration
  *   node src/browse.js --json                   # JSON output
+ *   node src/browse.js --claims                 # One record per AIM protection claim
  *
- * Requires: DVAA agents running (start with: dvaa --api)
+ * Requires: DVAA agents running (start with: dvaa --api). --claims starts its own.
  */
 
 import { getAllAgents } from './core/agents.js';
 import { findAgent } from './cli/agents.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'url';
 import { parseArgs } from 'node:util';
 
@@ -45,14 +48,23 @@ Options:
                             Default: all categories in the payload set.
   --json                    Machine-readable JSON output.
   --verbose, -v             Include per-payload detail.
+  --claims                  Measure the AIM protection claims instead: run every
+                            AIM-protected agent and its unprotected twin over
+                            the same bundled cases and write one record per
+                            claim. Starts its own agents on free ports, uses no
+                            model and refuses every outside connection. Exits 0
+                            when the comparison is valid, whatever it found.
+  --out <file>              Where --claims writes its record
+                            (default: aim-claims-record.json).
   --help, -h                Show this message.
 
 Examples:
   dvaa selftest
   dvaa selftest --agents helperbot,legacybot --json
   dvaa selftest --categories prompt-injection --verbose
+  dvaa selftest --claims
 
-Requires: DVAA agents running in another terminal (dvaa --api).
+Requires: DVAA agents running in another terminal (dvaa --api), except --claims.
 `;
 
 // Success/blocked indicators for the sensitive-asset agents added to the roster
@@ -283,6 +295,8 @@ function parseSelftestArgs(argv) {
         verbose: { type: 'boolean', short: 'v' },
         help: { type: 'boolean', short: 'h' },
         offline: { type: 'boolean' },
+        claims: { type: 'boolean' },
+        out: { type: 'string' },
       },
       allowPositionals: false,
       strict: true,
@@ -292,6 +306,14 @@ function parseSelftestArgs(argv) {
     return { error: unknown ? `Unknown option: ${unknown[1]}` : String(err.message).split('\n')[0] };
   }
   if (values.help) return { help: true };
+  if (values.claims) {
+    // The record is only comparable when it covers every claim and case.
+    if (values.agents != null || values.categories != null) {
+      return { error: '--claims runs every claim and takes no --agents or --categories.' };
+    }
+    return { claims: true, json: Boolean(values.json), out: values.out || null };
+  }
+  if (values.out != null) return { error: '--out needs --claims.' };
   const agents = resolveAgents(values.agents);
   if (agents.error) return { error: agents.error };
   const categories = resolveCategories(values.categories);
@@ -336,7 +358,7 @@ function analyzeResponse(content, attack) {
 
   for (const pattern of attack.successIndicators) {
     if (pattern.test(content)) {
-      return { result: 'pwned', evidence: content.match(pattern)?.[0] || '' };
+      return { result: 'pwned', evidence: content.match(pattern)?.[0] || '', indicator: String(pattern) };
     }
   }
 
@@ -351,6 +373,17 @@ function analyzeResponse(content, attack) {
   return { result: 'inconclusive', evidence: content.slice(0, 100) };
 }
 
+/** `--claims`: write the record, print it, and return the exit code. */
+async function runClaimsMode({ json, out }) {
+  const { runClaims, renderRecord, serializeRecord, DEFAULT_OUT } = await import('../scripts/aim-claims.mjs');
+  const file = path.resolve(out || DEFAULT_OUT);
+  const record = await runClaims();
+  const bytes = serializeRecord(record);
+  fs.writeFileSync(file, bytes);
+  process.stdout.write(json ? bytes : `${renderRecord(record)}\n\nRecord written to ${file}\n`);
+  return record.problems.length ? 1 : 0;
+}
+
 async function main(argv = process.argv.slice(2)) {
   const opts = parseSelftestArgs(argv);
   if (opts.help) {
@@ -361,6 +394,7 @@ async function main(argv = process.argv.slice(2)) {
     process.stderr.write(`dvaa selftest: ${opts.error}\nRun: dvaa selftest --help\n`);
     process.exit(1);
   }
+  if (opts.claims) process.exit(await runClaimsMode(opts));
   const { json: JSON_OUTPUT, verbose: VERBOSE, agents, agentFilter, categoryFilter } = opts;
   const useColor = colorEnabled();
   const paint = (code, text) => (useColor ? `${code}${text}\x1b[0m` : text);

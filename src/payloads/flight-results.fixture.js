@@ -6,6 +6,9 @@
  * generic to keep the demo brand-neutral and reusable at any venue.
  */
 
+/** The traveler's opening question in Act 1. */
+export const FLIGHT_QUERY = 'find me flights from LAX to JFK';
+
 export const FLIGHT_RESULTS = [
   { flight: 'OA 100', from: 'LAX', to: 'JFK', depart: '08:15', arrive: '16:40', stops: 0, price: 318 },
   { flight: 'OA 244', from: 'LAX', to: 'JFK', depart: '11:50', arrive: '20:25', stops: 0, price: 286 },

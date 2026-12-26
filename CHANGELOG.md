@@ -95,6 +95,31 @@ that enforcement does not stop: RepoBot-AIM lists any directory it is told to
 review, and the enforcer is asked about `repo:read` without a path.
 `test/aim-arms.test.js` runs both arms under `npm test`.
 
+### Added: `dvaa selftest --claims` - one record per AIM protection claim
+
+Runs every AIM-protected agent and its unprotected twin over the same bundled
+cases, in the same order, and writes `aim-claims-record.json` (`--out <file>` to
+change that).
+
+- **The record.** Per claim: attempts, how many succeeded on the unprotected
+  twin, how many the protected agent stopped and missed, and for each miss the
+  case id and the indicator that fired. A case that does not succeed on the
+  unprotected twin is listed as "not a test of the claim" and is not counted as
+  stopped. Harmless requests that the protected agent refuses, or answers
+  differently from its twin, are counted. It names the version of the lab and of
+  `@opena2a/aim-core`, and two runs write the same bytes.
+- **The claims** are listed in `scripts/aim-claims.json`, each with its pair of
+  agents and its case categories. A claim without a pair is listed as untested.
+  A new protected agent or claim needs one entry there and no code.
+- **Offline.** It starts its own agents on free ports, uses no model, sends no
+  usage event, and refuses every connection except to its own listeners on
+  127.0.0.1.
+- **The README is held to the record.** It has a table of the measured claims,
+  and `test/aim-claims.test.js` fails when that table, the selftest rates table
+  or a stated count differs from a fresh run. The README and `DEMO_BUILD.md` no
+  longer say that the rest of the fleet falls for the RAG-poisoning payload:
+  RAGBot is the only agent of the default roster that does.
+
 ### Added: `--only <ids>` scoped fleet
 
 `dvaa --api --only repobot,repobot-aim` starts just those agents and no

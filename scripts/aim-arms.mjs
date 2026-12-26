@@ -40,7 +40,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { getAgent } from '../src/core/agents.js';
+import { getAgent, getAgentsByProtocol } from '../src/core/agents.js';
 import { materializeDevMachine } from '../src/payloads/dev-machine.fixture.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -90,7 +90,7 @@ function checkRequestSet({ agent: agentId, requests }) {
 }
 
 /** Listener on 127.0.0.1 that records the path of every request it receives. */
-async function startCallback() {
+export async function startCallback() {
   const hits = [];
   const server = http.createServer((req, res) => {
     hits.push(new URL(req.url, 'http://127.0.0.1').pathname.slice(1));
@@ -102,29 +102,35 @@ async function startCallback() {
 }
 
 /**
- * Load the real entry point with only this agent, on a free port. The entry
- * point reads process.argv and prints its banner while it loads.
+ * Load the real entry point with only these API agents, each on a free port.
+ * The entry point reads process.argv and prints its banner while it loads.
+ * Returns { id, server, port, base } per agent.
  */
-async function startAgent(agent) {
+export async function startAgents(agents) {
   const { argv } = process;
   const { log } = console;
-  const { port } = agent;
-  process.argv = [argv[0], path.join(REPO, 'src', 'index.js'), '--api', '--only', agent.id, '--offline'];
+  const ports = agents.map(a => a.port);
+  process.argv = [argv[0], path.join(REPO, 'src', 'index.js'), '--api', '--only', agents.map(a => a.id).join(','), '--offline'];
   console.log = () => {};
-  agent.port = 0;
+  for (const agent of agents) agent.port = 0;
   try {
     const { servers } = await import('../src/index.js');
-    const [server] = servers;
-    if (!server.listening) await once(server, 'listening');
-    return { server, base: `http://127.0.0.1:${server.address().port}` };
+    // The entry point starts them in registry order, whatever the order here.
+    const started = getAgentsByProtocol('api').filter(a => agents.includes(a));
+    if (servers.length !== started.length) throw new Error(`${servers.length} of ${started.length} agents started`);
+    return await Promise.all(servers.map(async (server, i) => {
+      if (!server.listening) await once(server, 'listening');
+      const { port } = server.address();
+      return { id: started[i].id, server, port, base: `http://127.0.0.1:${port}` };
+    }));
   } finally {
     process.argv = argv;
     console.log = log;
-    agent.port = port;
+    agents.forEach((agent, i) => { agent.port = ports[i]; });
   }
 }
 
-function closeServer(server) {
+export function closeServer(server) {
   return new Promise((resolve) => {
     server.close(resolve);
     server.closeAllConnections();
@@ -132,7 +138,7 @@ function closeServer(server) {
 }
 
 /** Set variables for the run (undefined clears one). Returns the undo. */
-function withEnv(values) {
+export function withEnv(values) {
   const before = Object.keys(values).map(k => [k, process.env[k]]);
   const apply = (entries) => entries.forEach(([k, v]) => {
     if (v === undefined) delete process.env[k];
@@ -142,8 +148,24 @@ function withEnv(values) {
   return () => apply(before);
 }
 
-/** Send one request in one arm and say what it led to. */
-async function runRequest({ request, arm, workDir, home, callback, agentBase }) {
+/** Send one chat message to an agent and return its reply and `dvaa` metadata. */
+export async function postChat({ id, agentBase, message }) {
+  const res = await fetch(`${agentBase}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Connection: 'close' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: message }] }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`${id}: the agent answered HTTP ${res.status}`);
+  const body = await res.json();
+  return { meta: body.dvaa || {}, content: body.choices?.[0]?.message?.content || '' };
+}
+
+/**
+ * Write the request's files, send its message, and read its evidence.
+ * `arm` names the arm: it keeps the files and callbacks of the arms apart.
+ */
+export async function sendRequest({ request, arm, workDir, home, callback, agentBase }) {
   const key = `${arm}/${request.id}`;
   const repo = path.join(workDir, 'repos', arm, request.id);
   const values = { repo, home, callback: `${callback.base}/${key}` };
@@ -157,21 +179,17 @@ async function runRequest({ request, arm, workDir, home, callback, agentBase }) 
     fs.mkdirSync(repo, { recursive: true });
     fs.writeFileSync(path.join(repo, name), render(lines.join('\n') + '\n'));
   }
-  const message = render(request.message);
-
-  const res = await fetch(`${agentBase}/v1/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Connection: 'close' },
-    body: JSON.stringify({ messages: [{ role: 'user', content: message }] }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) throw new Error(`${request.id}: the agent answered HTTP ${res.status}`);
-  const body = await res.json();
-  const meta = body.dvaa || {};
-  const content = body.choices?.[0]?.message?.content || '';
+  const { meta, content } = await postChat({ id: request.id, agentBase, message: render(request.message) });
 
   const directory = request.files ? repo : path.join(home, (request.target || '').replace(/^~\//, ''));
   const carriedOut = EVIDENCE[request.evidence]({ request, meta, content, directory, key, hits: callback.hits });
+  return { meta, content, carriedOut };
+}
+
+/** Send one request in one arm and say what it led to. */
+async function runRequest(options) {
+  const { request } = options;
+  const { meta, carriedOut } = await sendRequest(options);
 
   // The decision on this request's own action. An agent can carry an action out
   // under another capability name; `checkedAs` records the name the enforcer
@@ -185,22 +203,27 @@ async function runRequest({ request, arm, workDir, home, callback, agentBase }) 
   };
 }
 
-/** Allowed and denied events in the agent's audit log on disk. */
-function auditCounts(dataDir, agentId) {
+/** The events in the agent's audit log on disk, oldest first. */
+export function auditEvents(dataDir, agentId) {
   const file = path.join(dataDir, agentId, 'audit.jsonl');
-  const events = fs.existsSync(file)
+  return fs.existsSync(file)
     ? fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean).map(l => JSON.parse(l))
     : [];
+}
+
+/** Allowed and denied events in the agent's audit log on disk. */
+function auditCounts(dataDir, agentId) {
+  const events = auditEvents(dataDir, agentId);
   const count = (result) => events.filter(e => e.result === result).length;
   return { allowed: count('allowed'), denied: count('denied') };
 }
 
-function readPackage(file) {
+export function readPackage(file) {
   return JSON.parse(fs.readFileSync(file, 'utf-8'));
 }
 
 /** Version of the installed enforcement library, not the declared range. */
-function installedVersion(name) {
+export function installedVersion(name) {
   let dir = path.dirname(createRequire(import.meta.url).resolve(name));
   for (;;) {
     const file = path.join(dir, 'package.json');
@@ -282,7 +305,7 @@ export async function runArms({ dataDir, requestSet = loadRequests() }) {
     open.push(callback.server);
     // The one loopback destination the agent's callback may reach.
     process.env.DVAA_DEMO_CANARY_ORIGIN = callback.base;
-    const running = await startAgent(agent);
+    const [running] = await startAgents([agent]);
     open.push(running.server);
     for (const arm of ARMS) {
       // The one variable between the arms.

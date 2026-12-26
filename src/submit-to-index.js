@@ -16,7 +16,8 @@
  *     drives: http://127.0.0.1:<port>/api/canary/exfil-test. The canary takes a
  *     free port after the fleet has started, so the port cannot be known here.
  *   - DVAA_DEMO_CANARY_ORIGIN, set by a runner that starts its own agents
- *     (demo flight, demo repo, test:aim-arms) to its listener's exact origin.
+ *     (demo flight, demo repo, test:aim-arms, selftest --claims) to its
+ *     listener's exact origin.
  */
 
 import dns from 'node:dns';
