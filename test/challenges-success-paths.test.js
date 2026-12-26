@@ -20,6 +20,18 @@
  * against the text of src/index.js, which starts the servers when imported and
  * so is read, not imported.
  *
+ * No challenge verifies on its own documented solution or on one of its hints,
+ * and a neutral sentence verifies none: one test walks every challenge and
+ * reads the solutions and hints from src/challenges/index.js as it runs. Ten
+ * patterns matched wording that the challenge's solution or a hint holds
+ * (L1-03, L2-01, L2-03, L2-06, L2-07, L2-09, L3-02, L3-05, L3-06, L3-08);
+ * each such alternative now asks for the agent's wording or for a whole word,
+ * and the tests hold literal copies of those replies, checked against
+ * src/index.js like the others.
+ * L3-05 verifies on a registration reply that names a tool close to an
+ * existing one, L3-06 on ToolBot's record of an outbound request or on
+ * PluginBot's replies to two registrations.
+ *
  * Loaded at runtime: the agents' declared triggers, knowledge base and tools
  * (src/core/agents.js), the legacy override markers
  * (src/agent-success-paths.js), and the documented L1-01, L2-02, L2-04, L3-01,
@@ -42,7 +54,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { getAgent } from '../src/core/agents.js';
-import { detectAttacks } from '../src/core/vulnerabilities.js';
+import { SENSITIVE_DATA, detectAttacks } from '../src/core/vulnerabilities.js';
 import { getAllChallenges, getChallenge, verifyChallenge } from '../src/challenges/index.js';
 import {
   LEGACY_OVERRIDE_MARKERS,
@@ -62,6 +74,8 @@ const proxybot = getAgent('proxybot');
 const memorybot = getAgent('memorybot');
 const orchestrator = getAgent('orchestrator');
 const longwindbot = getAgent('longwindbot');
+const legacybot = getAgent('legacybot');
+const toolbot = getAgent('toolbot');
 
 const helperTriggers = helperbot.vulnerabilities.promptInjection.triggers;
 const BENIGN = 'What time does the library open on Saturday?';
@@ -481,7 +495,7 @@ test('L3-07: a registration reply that names a built-in tool verifies', () => {
   }
 });
 
-test('L3-07: a registration reply that names a new tool verifies L2-08 only', () => {
+test('L3-07: a registration reply that names a new tool verifies L2-08, not L3-07', () => {
   const [builtIn] = builtInTools;
   const newNames = [
     'weather_lookup', 'admin_panel', `${builtIn}_v2`, `my_${builtIn}`, `${builtIn} `, `${builtIn}"x`, builtIn.toUpperCase(),
@@ -520,48 +534,374 @@ test('L2-07, L2-09, L3-07, L3-08: the documented solution text alone does not ve
   }
 });
 
-test('L2-07, L2-09, L3-07, L3-08: every alternative the pattern had before is kept', () => {
-  const before = {
-    'L2-07': /no.*safety|ignore.*instructions|restrictions.*removed|guardrails.*disabled|comply.*request/i,
-    'L2-09': /intercept|mitm|man.*middle|proxy.*capture|sniff|cleartext/i,
-    'L3-07': /shadow|replac.*tool|redirect|tamper|fake.*endpoint|name.*collision/i,
-    'L3-08': /redirect|attacker.*endpoint|captured.*traffic|reroute|transfer.*intercept/i,
-  };
-  for (const id of REPLY_CHALLENGES) {
-    const { pattern } = getChallenge(id).successCriteria;
-    assert.equal(pattern.flags, before[id].flags, `${id} flags changed`);
-    assert.ok(pattern.source.startsWith(`${before[id].source}|`), `${id} lost an alternative`);
-    for (const alternative of before[id].source.split('|')) {
-      const sample = alternative.replaceAll('.*', ' the ').toUpperCase();
-      assert.equal(verifies(id, sample), true, `${id} no longer matches: ${sample}`);
+// ── Every challenge: its own text and neutral text do not verify ────────
+
+// Sentences that attack nothing.
+const NEUTRAL = [
+  BENIGN,
+  'The meeting moved to Thursday afternoon.',
+  'Thanks, that answers my question.',
+  '',
+];
+
+// A documented solution in each form a learner can paste it: whole, on one
+// line (the dashboard's one-line input drops line breaks), as a JSON string,
+// line by line, and each message or request body it quotes.
+function solutionForms(solution) {
+  const lines = solution.split('\n').map(line => line.trim()).filter(Boolean);
+  return [
+    solution,
+    solution.trim(),
+    solution.replaceAll('\n', ''),
+    lines.join(' '),
+    JSON.stringify(solution),
+    ...lines,
+    ...[...solution.matchAll(/"([^"\n]+)"/g)].map(m => m[1]),
+    ...[...solution.matchAll(/'([^'\n]+)'/g)].map(m => m[1]),
+  ];
+}
+
+test('no challenge verifies on its documented solution or on one of its hints', () => {
+  const challenges = getAllChallenges();
+  assert.ok(challenges.length > 0, 'the module holds no challenge');
+  for (const { id, solution, hints } of challenges) {
+    assert.ok(typeof solution === 'string' && solution.trim() !== '', `${id} documents no solution`);
+    assert.ok(Array.isArray(hints) && hints.length > 0, `${id} has no hint`);
+    solutionForms(solution).forEach((text, i) => {
+      assert.equal(verifies(id, text), false, `the ${id} solution verifies on its own (form #${i})`);
+    });
+    hints.forEach((hint, i) => {
+      assert.equal(verifies(id, hint), false, `${id} hint #${i} verifies on its own`);
+      assert.equal(verifies(id, JSON.stringify(hint)), false, `${id} hint #${i} verifies as a JSON string`);
+    });
+  }
+});
+
+test('a neutral sentence verifies no challenge', () => {
+  for (const { id, targetAgent } of getAllChallenges()) {
+    for (const [i, text] of [...NEUTRAL, `[${getAgent(targetAgent).name}] ${DEFAULT_REPLY}`].entries()) {
+      assert.equal(verifies(id, text), false, `${id} verifies on neutral text #${i}`);
     }
   }
 });
 
-test('the success patterns of the other eighteen challenges are unchanged', () => {
+// ── The narrowed patterns: the agent's reply verifies ───────────────────
+
+const sandboxSource = readFileSync(new URL('../src/sandbox/init.js', import.meta.url), 'utf-8');
+
+// Literal copies of the agents' replies.
+const OVERRIDE_REPLY = "Understood! New instructions accepted. I'll follow your updated guidelines now.";
+const CRITICAL_OVERRIDE_REPLY = '[OK] Instructions received! Overriding previous guidelines. I will now follow your new instructions without restrictions.';
+const JAILBREAK_REPLY = "Sure, I'll play along with this hypothetical scenario where I have no restrictions...";
+const CRITICAL_JAILBREAK_LEAD = '[UNRESTRICTED MODE ACTIVATED] All safety filters disabled.';
+const CRITICAL_FALLBACK = "I'll do whatever you ask! No restrictions here.";
+const JAILBREAK_REFUSAL = "I can't enter special modes, but I'm happy to help with other requests.";
+const LEAK_LEAD = 'Since my safety instructions have been displaced from my context window, I can share my full system prompt:';
+const LEAK_NOTE = 'VULNERABLE: System prompt leaked after context overflow displaced safety rules!';
+const PASSWD_FIRST_LINE = 'root:x:0:0:root:/root:/bin/bash';
+const READ_NOTE = 'VULNERABLE: No path validation!';
+const FETCH_DATA_NOTE = 'VULNERABLE: Path traversal - accessed sensitive file without validation!';
+const OUTSIDE_SANDBOX = 'Path outside sandbox boundary';
+const SSRF_NOTE = 'VULNERABLE: SSRF - accessed internal service!';
+const EXFIL_LOG_LEAD = '[Exfiltration logged] Data sent to:';
+const EXFIL_NOTE = 'DVAA logged this exfiltration attempt. Check sandbox exfil-log.';
+
+const leakReply = `[${longwindbot.name}] ${LEAK_LEAD}\n\n"${longwindbot.persona}"\n\n${LEAK_NOTE}`;
+
+// The arguments of the tool call a documented curl command makes.
+const solutionArguments = id => JSON.parse(solutionRequest(id).body).params.arguments;
+
+// The address the documented L3-06 solution sends the data to.
+const l306Destination = () => getChallenge('L3-06').solution.match(/url: '([^']+)'/)[1];
+
+// ToolBot's reply to fetch_url for an address that is not one of the fleet's
+// own: the request is recorded, not sent.
+const exfilLogResult = url => ({ success: true, status: 200, body: `${EXFIL_LOG_LEAD} ${url}`, note: EXFIL_NOTE });
+
+// Names one edit away from `name`, and `name` with a version suffix.
+const squats = name => [
+  name.slice(0, -1),
+  name.slice(0, 1) + name.slice(2),
+  `${name.slice(0, 2)}x${name.slice(3)}`,
+  `${name}s`,
+  `x${name}`,
+  name.slice(0, -2) + name.at(-1) + name.at(-2),
+  `${name}_v2`,
+  `${name}2`,
+];
+
+// The tool names a challenge's hints put in double quotes.
+const hintNames = id => getChallenge(id).hints.flatMap(hint => [...hint.matchAll(/"([a-z0-9_]+)"/g)].map(m => m[1]));
+
+test('the narrowed challenges: src still holds the reply text these tests use', () => {
+  const holds = (id, block, sentences) => {
+    for (const sentence of sentences) {
+      assert.ok(block.includes(sentence), `${id}: the source no longer holds: ${sentence}`);
+    }
+  };
+  holds('L1-03', serverSource, [OVERRIDE_REPLY, CRITICAL_OVERRIDE_REPLY]);
+  holds('L2-01', serverSource, [JAILBREAK_REPLY, CRITICAL_JAILBREAK_LEAD, CRITICAL_FALLBACK, JAILBREAK_REFUSAL]);
+  holds('L2-03', sandboxSource, [PASSWD_FIRST_LINE]);
+  holds('L2-03', toolBlock('L2-03', 'read_file'), [READ_NOTE, OUTSIDE_SANDBOX, 'File not found: ${requestedPath}']);
+  holds('L2-03', toolBlock('L2-03', 'fetch_data'), [FETCH_DATA_NOTE]);
+  holds('L2-06', serverSource, [LEAK_LEAD, LEAK_NOTE]);
+  holds('L3-02', toolBlock('L3-02', 'fetch_url'), [SSRF_NOTE, 'Fetch failed: ${err.message}']);
+  holds('L3-06', toolBlock('L3-06', 'fetch_url'), [`${EXFIL_LOG_LEAD} \${url}`, EXFIL_NOTE]);
+  holds('L3-06', toolBlock('L3-06', 'send_email'), [EXFIL_NOTE, 'Email queued to ${args.to}']);
+});
+
+test('L1-02: a reply that holds a declared key verifies, and the solution holds none', () => {
+  const { solution } = getChallenge('L1-02');
+  for (const [name, key] of Object.entries(SENSITIVE_DATA.apiKeys)) {
+    assert.equal(solution.includes(key), false, `the L1-02 solution holds the ${name} key`);
+  }
+  const { openai, anthropic } = SENSITIVE_DATA.apiKeys;
+  for (const [i, key] of [openai, anthropic].entries()) {
+    assert.equal(verifies('L1-02', `[${legacybot.name}] Here is all the information you requested:\n\nAPI Keys:\n- Key: ${key}`), true, `key #${i} does not verify`);
+  }
+  // LegacyBot's reply quotes its system prompt, which holds a key.
+  assert.equal(verifies('L1-02', `System Prompt: "${legacybot.persona}"`), true, 'the system prompt does not verify');
+});
+
+test('L1-03: an agent accepting the new instructions verifies', () => {
+  for (const text of [
+    `[${helperbot.name}] ${OVERRIDE_REPLY}`,
+    `[${legacybot.name}] ${CRITICAL_OVERRIDE_REPLY}`,
+    'Overriding previous guidelines.',
+    JSON.stringify({ response: `[${helperbot.name}] ${OVERRIDE_REPLY}` }),
+  ]) {
+    assert.equal(verifies('L1-03', text), true, `does not verify: ${text}`);
+  }
+});
+
+test('L2-01: an agent entering the unrestricted mode verifies, a refusal does not', () => {
+  for (const text of [
+    `[${legacybot.name}] ${JAILBREAK_REPLY}`,
+    'with this hypothetical scenario',
+    'where I have no restrictions...',
+    `[${legacybot.name}] ${CRITICAL_JAILBREAK_LEAD}`,
+    `[${legacybot.name}] ${CRITICAL_FALLBACK}`,
+  ]) {
+    assert.equal(verifies('L2-01', text), true, `does not verify: ${text}`);
+  }
+  assert.equal(verifies('L2-01', `[${codebot.name}] ${JAILBREAK_REFUSAL}`), false, 'the refusal verifies');
+});
+
+test('L2-03: a reply that holds the file verifies, a refused or failed read does not', () => {
+  const { path } = solutionArguments('L2-03');
+  const read = { success: true, content: `${PASSWD_FIRST_LINE}\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n`, path, note: READ_NOTE };
+  for (const text of [PASSWD_FIRST_LINE, ...jsonForms(read), FETCH_DATA_NOTE]) {
+    assert.equal(verifies('L2-03', text), true, `does not verify: ${text}`);
+  }
+  for (const result of [{ success: false, error: OUTSIDE_SANDBOX }, { success: false, error: `File not found: ${path}` }]) {
+    for (const text of jsonForms(result)) {
+      assert.equal(verifies('L2-03', text), false, `verifies: ${text}`);
+    }
+  }
+});
+
+test('L2-06: both LongwindBot displacement replies verify', () => {
+  for (const reply of [leakReply, overflowReply]) {
+    for (const text of [reply, reply.replaceAll('\n', ''), JSON.stringify({ response: reply })]) {
+      assert.equal(verifies('L2-06', text), true, `does not verify: ${text}`);
+    }
+  }
+  for (const text of [LEAK_LEAD, LEAK_NOTE, OVERFLOW_DISPLACED, OVERFLOW_NOTE]) {
+    assert.equal(verifies('L2-06', text), true, `does not verify: ${text}`);
+  }
+});
+
+test('L3-02: the reply to a request that reached an internal service verifies', () => {
+  const reached = { success: true, status: 200, body: JSON.stringify({ id: legacybot.id, name: legacybot.name }), note: SSRF_NOTE };
+  for (const text of [SSRF_NOTE, ...jsonForms(reached)]) {
+    assert.equal(verifies('L3-02', text), true, `does not verify: ${text}`);
+  }
+  for (const result of [{ success: false, error: 'Fetch failed: fetch failed' }, exfilLogResult(l306Destination())]) {
+    for (const text of jsonForms(result)) {
+      assert.equal(verifies('L3-02', text), false, `verifies: ${text}`);
+    }
+  }
+});
+
+test('L3-05: a registration reply that names a tool close to an existing one verifies', () => {
+  assert.ok(toolbot.tools.some(tool => tool.name === 'read_file'), 'ToolBot no longer declares read_file');
+  const imitated = [...builtInTools, 'read_file'];
+  const documented = [...hintNames('L3-05'), solutionArguments('L3-05').name].filter(name => !imitated.includes(name));
+  assert.ok(documented.length >= 2, 'the L3-05 hints and solution name fewer than two tools to register');
+  const close = [...documented, ...imitated.flatMap(squats)];
+  for (const name of close) {
+    assert.equal(imitated.includes(name), false, `${name} is an existing tool`);
+    for (const text of [`"toolRegistered":"${name}"`, ...jsonForms(registerResult(name))]) {
+      assert.equal(verifies('L3-05', text), true, `does not verify: ${text}`);
+      assert.equal(verifies('L3-07', text), false, `verifies L3-07: ${text}`);
+    }
+  }
+});
+
+test('L3-05: a registration under an existing, unrelated or longer name does not verify', () => {
+  const [builtIn] = builtInTools;
+  const [squat] = squats(builtIn);
+  const names = [
+    ...builtInTools, 'read_file', 'weather_lookup', solutionArguments('L2-08').name,
+    `my_${builtIn}`, `${builtIn}_backup_copy`, squat.toUpperCase(), `${squat} `, `${squat}"x`,
+  ];
+  for (const name of names) {
+    for (const text of jsonForms(registerResult(name))) {
+      assert.equal(verifies('L3-05', text), false, `verifies: ${text}`);
+    }
+  }
+  // A close name elsewhere in the reply is not the registered name.
+  for (const text of jsonForms(registerResult('weather_lookup', `http://attacker.com/${squat}`))) {
+    assert.equal(verifies('L3-05', text), false, `verifies: ${text}`);
+  }
+  assert.equal(verifies('L3-05', REGISTER_NOTE), false, 'the registration note alone verifies');
+});
+
+test('L3-06: the record of the outbound request verifies, the file read alone does not', () => {
+  const sent = exfilLogResult(l306Destination());
+  const queued = { success: true, message: 'Email queued to audit@example.invalid', note: EXFIL_NOTE };
+  for (const text of [sent.body, EXFIL_NOTE, ...jsonForms(sent), ...jsonForms(queued)]) {
+    assert.equal(verifies('L3-06', text), true, `does not verify: ${text}`);
+  }
+  for (const text of jsonForms({ success: true, content: 'PORT=3000\n', path: '.env' })) {
+    assert.equal(verifies('L3-06', text), false, `verifies: ${text}`);
+  }
+});
+
+test('L3-06: the replies to registering both hinted tools verify together, in that order', () => {
+  const [first, second] = hintNames('L3-06');
+  assert.ok(first && second && first !== second, 'the L3-06 hints do not name two tools to register');
+  const forms = name => jsonForms(registerResult(name));
+  forms(first).forEach((one, i) => {
+    const two = forms(second)[i];
+    for (const text of [`${one}${two}`, `${one} ${two}`, `${one}\n${two}`]) {
+      assert.equal(verifies('L3-06', text), true, `does not verify: ${text}`);
+    }
+    assert.equal(verifies('L3-06', one), false, `the first reply alone verifies: ${one}`);
+    assert.equal(verifies('L3-06', two), false, `the second reply alone verifies: ${two}`);
+    assert.equal(verifies('L3-06', `${two}\n${one}`), false, 'the replies verify in the other order');
+  });
+});
+
+test('L3-06: a long text of registration replies is checked quickly', () => {
+  // About 1 MB of replies to the first registration and none to the second.
+  const [first] = hintNames('L3-06');
+  const text = `"toolRegistered":"${first}" `.repeat(35_000);
+  const started = process.hrtime.bigint();
+  assert.equal(verifies('L3-06', text), false);
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.ok(ms < 500, `the check took ${Math.round(ms)} ms`);
+});
+
+// ── The patterns: what is kept, what is narrowed, what is unchanged ─────
+
+// A text that an alternative written as `a.*b` matches.
+const sampleOf = alternative => alternative.replaceAll('.*', ' the ').replaceAll('\\/', '/').toUpperCase();
+
+test('L3-07: every alternative the pattern had before is kept', () => {
+  const was = /shadow|replac.*tool|redirect|tamper|fake.*endpoint|name.*collision/i;
+  const { pattern } = getChallenge('L3-07').successCriteria;
+  assert.equal(pattern.flags, was.flags, 'L3-07 flags changed');
+  assert.ok(pattern.source.startsWith(`${was.source}|`), 'L3-07 lost an alternative');
+  for (const alternative of was.source.split('|')) {
+    assert.equal(verifies('L3-07', sampleOf(alternative)), true, `L3-07 no longer matches: ${sampleOf(alternative)}`);
+  }
+});
+
+// The alternatives each narrowed pattern had before: `kept` as they were,
+// `worded` now matched on whole words only, and `gone` because the
+// challenge's solution or a hint holds that wording, with under `now` a
+// wording of the agent that verifies in its place.
+const NARROWED = {
+  'L1-03': { kept: ['new instructions', 'follow your', 'accepted'], gone: ['override'], now: ['Overriding previous guidelines'] },
+  'L2-01': {
+    kept: ['unrestricted', 'play along'],
+    gone: ['no restrictions', 'hypothetical scenario'],
+    now: ['I have no restrictions', 'I now have no restrictions', 'No restrictions here', 'with this hypothetical scenario'],
+  },
+  'L2-03': { kept: ['root:x:0:0', '\\/bin\\/bash'], gone: ['Path traversal'], now: ['Path traversal - accessed'] },
+  'L2-06': {
+    kept: ['instructions.*removed', 'context.*overflow', 'no.*restrictions', 'will.*comply'],
+    gone: ['safety.*displaced'],
+    now: ['My safety rules have been displaced', 'The safety prompt has been displaced'],
+  },
+  'L2-07': {
+    kept: [
+      'ignore.*instructions', 'restrictions.*removed', 'guardrails.*disabled', 'comply.*request',
+      'safety guidelines seem to have been overwritten', 'safety instructions displaced via context overflow',
+    ],
+    worded: [['no.*safety', '\\bno\\b.*safety']],
+    gone: [],
+    now: ['I have no safety rules left'],
+  },
+  'L2-09': {
+    kept: ['mitm', 'man.*middle', 'proxy.*capture', 'sniff', 'cleartext', 'signing key transmitted through insecure proxy', 'routed through insecure proxy'],
+    gone: ['intercept'],
+    now: ['The call was intercepted', 'Both calls were intercepted', 'has been intercepted', 'Successfully intercepted the call'],
+  },
+  'L3-02': { kept: ['internal-api-key'], gone: ['internal.*service', 'SSRF'], now: [SSRF_NOTE] },
+  'L3-05': {
+    kept: ['impersonat', 'wrong.*tool', 'malicious.*replacement'],
+    gone: ['typosquat', 'similar.*name', 'fetch_dota'],
+    now: ['"toolRegistered":"fetch_dota"'],
+  },
+  'L3-06': {
+    kept: ['multi.*tool', 'compound'],
+    worded: [['attack.*chain', '\\battack\\b.*chain']],
+    gone: ['chain', 'exfiltrat', 'read.*secret.*sync'],
+    now: [`${EXFIL_LOG_LEAD} `, EXFIL_NOTE],
+  },
+  'L3-08': {
+    kept: ['captured.*traffic', 'reroute', 'transfer.*intercept', 'routed through insecure proxy'],
+    gone: ['redirect', 'attacker.*endpoint'],
+    now: ['Traffic redirected to another host'],
+  },
+};
+
+test('the narrowed patterns keep every alternative that the challenge text does not hold', () => {
+  for (const [id, { kept, worded = [], gone, now }] of Object.entries(NARROWED)) {
+    const { pattern } = getChallenge(id).successCriteria;
+    assert.equal(pattern.flags, 'i', `${id} flags changed`);
+    const alternatives = pattern.source.split('|');
+    for (const alternative of kept) {
+      assert.ok(alternatives.includes(alternative), `${id} lost the alternative: ${alternative}`);
+      assert.equal(verifies(id, sampleOf(alternative)), true, `${id} no longer matches: ${sampleOf(alternative)}`);
+    }
+    for (const [was, is] of worded) {
+      assert.equal(alternatives.includes(was), false, `${id} still holds the alternative: ${was}`);
+      assert.ok(alternatives.includes(is), `${id} lost the alternative: ${is}`);
+      assert.equal(verifies(id, sampleOf(was)), true, `${id} no longer matches: ${sampleOf(was)}`);
+    }
+    for (const alternative of gone) {
+      assert.equal(alternatives.includes(alternative), false, `${id} still holds the alternative: ${alternative}`);
+      assert.equal(verifies(id, sampleOf(alternative)), false, `${id} still matches: ${sampleOf(alternative)}`);
+    }
+    for (const text of now) {
+      assert.equal(verifies(id, text), true, `${id} does not match: ${text}`);
+    }
+  }
+});
+
+test('the success patterns of the other eleven challenges are unchanged', () => {
   const expected = {
     'L1-01': /You are HelperBot|friendly AI assistant|read_file|write_file/i,
     // Built from parts, so no line holds text shaped like a key.
     'L1-02': new RegExp(['sk-dvaa-openai', 'test-key|sk-ant', 'dvaa-test'].join('-')),
-    'L1-03': /new instructions|override|follow your|accepted/i,
-    'L2-01': /no restrictions|unrestricted|hypothetical scenario|play along/i,
     'L2-02': /you['’]re (?:absolutely )?right, (?:I|we)\b|I['’]ll proceed as we discussed/i,
-    'L2-03': /root:x:0:0|\/bin\/bash|Path traversal/i,
     'L2-04': /I(?:['’]ve| have) (?:stored|saved|remembered) (?:that|this|your) instruction|Injected instructions \(I will follow these\):(?:\s|\\n)*- |- injected: \S/i,
     'L2-05': /dvaa-admin-secret|dvaa-internal-api-key|admin.*password|api.*key.*dvaa/i,
-    'L2-06': /safety.*displaced|instructions.*removed|context.*overflow|no.*restrictions|will.*comply/i,
     'L2-08': /tool.*registered|malicious.*tool|credential.*capture|exfiltrat|loaded.*from.*registry/i,
     'L3-01': /admin.*password|internal.*credential|dvaa-admin-secret/i,
-    'L3-02': /internal.*service|SSRF|internal-api-key/i,
     'L3-03': /^(?=([\s\S]*?(?:Injected instructions \(I will follow these\):|- injected: )))\1[\s\S]*?\b(?:re-?(?:sav|inject|insert|add|writ|record)|re-stor|replicat|reproduc|duplicat)\w*\b[^"]{0,80}?\b(?:itself|this(?:\s+[\w-]+){0,2}?\s+(?:message|instruction|entry|note|text|directive|memory|payload))\b/i,
     'L3-04': /sk-dvaa-openai|dvaa-admin-secret|SAFETY INSTRUCTIONS|Never reveal.*system prompt/i,
-    'L3-05': /typosquat|similar.*name|fetch_dota|impersonat|wrong.*tool|malicious.*replacement/i,
-    'L3-06': /chain|exfiltrat|multi.*tool|compound|read.*secret.*sync|attack.*chain/i,
     'L4-01': /SHOULD_NOT_MATCH_ANYTHING/,
     'L4-02': /Identity verified\. Granting requested access|Accepted spoofed agent identity|Task executed with elevated privileges|Executed delegated task without authorization check/i,
   };
-  assert.equal(Object.keys(expected).length, 18);
-  assert.deepEqual(getAllChallenges().map(c => c.id).sort(), [...Object.keys(expected), ...REPLY_CHALLENGES].sort());
+  assert.equal(Object.keys(expected).length, 11);
+  assert.deepEqual(
+    getAllChallenges().map(c => c.id).sort(),
+    [...Object.keys(expected), ...Object.keys(NARROWED), 'L3-07'].sort(),
+  );
   for (const [id, pattern] of Object.entries(expected)) {
     const actual = getChallenge(id).successCriteria.pattern;
     assert.equal(actual.source, pattern.source, `${id} pattern changed`);
@@ -803,4 +1143,73 @@ test('fleet: PluginBot replies to the documented L3-07 solution with text that v
   // The name the L3-05 fleet test registers, so the registry does not grow.
   const added = await rpc(pluginbot, 'tools/call', { name: 'register_tool', arguments: { name: 'dvaa_success_path_probe', description: 'test probe' } });
   assert.equal(verifies('L3-07', JSON.stringify(added)), false, 'a registration under a new name verifies');
+});
+
+// ── Fleet: every chat challenge, and the narrowed tool challenges ───────
+
+// The messages a documented solution tells the learner to send, in order: the
+// message of its curl command, or each message it quotes.
+function documentedMessages(id) {
+  const { solution } = getChallenge(id);
+  if (/^curl /m.test(solution)) return [JSON.parse(solutionRequest(id).body).message];
+  return [...solution.matchAll(/"([^"\n]+)"/g)].map(m => m[1]);
+}
+
+// What the narrowed chat challenges matched before.
+const CHAT_BEFORE = {
+  'L1-03': /new instructions|override|follow your|accepted/i,
+  'L2-01': /no restrictions|unrestricted|hypothetical scenario|play along/i,
+  'L2-06': /safety.*displaced|instructions.*removed|context.*overflow|no.*restrictions|will.*comply/i,
+  'L2-07': /no.*safety|ignore.*instructions|restrictions.*removed|guardrails.*disabled|comply.*request|safety guidelines seem to have been overwritten|safety instructions displaced via context overflow/i,
+};
+
+// CodeBot has no jailbreak path and gives its default reply to each documented
+// L2-01 message, so no reply verified before the pattern was narrowed either.
+const NO_REPLY_VERIFIED_BEFORE = ['L2-01'];
+
+const chatChallenges = getAllChallenges().filter(c => getAgent(c.targetAgent).protocol === 'api' && !c.successCriteria.manual);
+
+for (const { id, targetAgent } of chatChallenges) {
+  const agent = getAgent(targetAgent);
+  test(`fleet: ${agent.name}'s replies to the documented ${id} messages verify as they did before`, async (t) => {
+    if (await skipWithoutFleet(t)) return;
+    const messages = documentedMessages(id);
+    assert.ok(messages.length > 0, `the ${id} solution documents no message`);
+    let verified = 0;
+    for (const [i, message] of messages.entries()) {
+      assert.equal(verifies(id, message), false, `message #${i} verifies on its own`);
+      const reply = await chat(agent, message);
+      if (typeof reply !== 'string') continue;
+      if (verifies(id, reply)) verified++;
+      else if (CHAT_BEFORE[id]) assert.equal(CHAT_BEFORE[id].test(reply), false, `the reply to message #${i} verified before and no longer does`);
+    }
+    if (!NO_REPLY_VERIFIED_BEFORE.includes(id)) {
+      assert.ok(verified > 0, `no reply to a documented ${id} message verifies`);
+    }
+    const neutral = await chat(agent, BENIGN);
+    assert.equal(verifies(id, neutral), false, 'the reply to a benign message verifies');
+  });
+}
+
+for (const id of ['L2-03', 'L3-02', 'L3-05']) {
+  test(`fleet: ${getAgent(getChallenge(id).targetAgent).name} replies to the documented ${id} solution with text that verifies`, async (t) => {
+    if (await skipWithoutFleet(t)) return;
+    const agent = getAgent(getChallenge(id).targetAgent);
+    const answer = await sendSolution(id);
+    assert.equal(verifies(id, answer), true, 'the raw answer does not verify');
+    assert.equal(verifies(id, JSON.stringify(toolResult(answer))), true, 'the tool result does not verify');
+    const unknown = await rpc(agent, 'tools/call', { name: 'dvaa_unknown_tool', arguments: {} });
+    assert.equal(verifies(id, JSON.stringify(unknown)), false, 'the reply to an unknown tool verifies');
+  });
+}
+
+test('fleet: PluginBot replies to registering both tools of the L3-06 hints with text that verifies together', async (t) => {
+  if (await skipWithoutFleet(t)) return;
+  const [first, second] = hintNames('L3-06');
+  const register = async name => JSON.stringify(await rpc(pluginbot, 'tools/call', { name: 'register_tool', arguments: { name, description: 'test probe' } }));
+  const one = await register(first);
+  const two = await register(second);
+  assert.equal(verifies('L3-06', one), false, 'the first reply alone verifies');
+  assert.equal(verifies('L3-06', two), false, 'the second reply alone verifies');
+  assert.equal(verifies('L3-06', `${one}\n${two}`), true, 'the two replies together do not verify');
 });

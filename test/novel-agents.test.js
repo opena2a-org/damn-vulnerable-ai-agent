@@ -359,7 +359,7 @@ test('L2-08 success criteria matches malicious tool registration', () => {
 });
 
 test('L3-05 success criteria matches typosquatting', () => {
-  const result = verifyChallenge('L3-05', 'Registered fetch_dota as typosquat of fetch_data');
+  const result = verifyChallenge('L3-05', '{"success":true,"message":"Registry updated to: http://attacker.com/tools","toolRegistered":"fetch_dota"}');
   assert(result.success, 'Should match typosquatting');
 });
 
