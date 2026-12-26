@@ -14,7 +14,19 @@
 .release-test-passed
 
 # Dev-only test suite. Tests run in CI from the repo; users don't need them.
+# `*.test.js` covers the unit tests that sit beside their sources under src/.
 test/
+*.test.js
+test-support/
+test-playground-api.sh
+scripts/test-fleet.mjs
+
+# Screenshots, demo recordings and the tapes that produce them. The README
+# links to them by absolute URL, so they are not read from the tarball.
+docs/screenshots/
+docs/*.png
+docs/*.gif
+docs/*.tape
 
 # AI/editor tool config — never ship (also kept out of git via .git/info/exclude).
 .claude/

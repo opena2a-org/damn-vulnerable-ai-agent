@@ -120,6 +120,27 @@ change that).
   longer say that the rest of the fleet falls for the RAG-poisoning payload:
   RAGBot is the only agent of the default roster that does.
 
+### Changed: the npm package ships no test files or media
+
+The package no longer holds the unit tests beside the sources (`*.test.js`),
+`test-support/`, `test-playground-api.sh`, `scripts/test-fleet.mjs`, or the
+screenshots, demo recordings and tapes under `docs/` (`docs/screenshots/`,
+`docs/*.png`, `docs/*.gif`, `docs/*.tape`). All of them stay in the repository;
+none is read at run time. The packed size goes from about 2.7 MB to about
+0.5 MB, in 476 files instead of 497.
+
+The README links its five images by absolute URL
+(`https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/...`)
+instead of by a path inside the package, so they are shown wherever the README
+is read. `npm run test:fleet` works from a clone of the repository, as the
+rest of the test suite does.
+
+`test/npm-tarball-contents.test.js` (NEW) reads the file list of
+`npm pack --dry-run --offline` and fails when it holds a test file, a `.png`,
+`.gif` or `.tape` file, or lacks a file of `src/` or `public/`, and when a
+README image is not an absolute URL or names a file the repository does not
+hold.
+
 ### Added: `--only <ids>` scoped fleet
 
 `dvaa --api --only repobot,repobot-aim` starts just those agents and no
