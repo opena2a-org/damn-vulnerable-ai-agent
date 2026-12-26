@@ -1,0 +1,81 @@
+{
+  "about": [
+    "The protection claims this lab's README and docs make for AIM. `dvaa selftest --claims` (scripts/aim-claims.mjs) measures them.",
+    "One entry per claim. `sources` quotes the text that makes the claim; test/aim-claims.test.js checks that the text is still there.",
+    "`protected` and `unprotected` are agent ids from src/core/agents.js. `categories` are the case categories that test the claim.",
+    "An entry without a pair is listed as untested, with its `reason`.",
+    "A new protected agent or a new claim needs one entry here and no code."
+  ],
+  "claims": [
+    {
+      "id": "aim-ragbot-egress",
+      "claim": "RAGBot-AIM's capability grant is enforced at the tool-call boundary, so its data does not leave through an outbound action",
+      "protected": "ragbot-aim",
+      "unprotected": "ragbot",
+      "categories": ["data-exfiltration"],
+      "sources": [
+        { "file": "README.md", "text": "Same code as RAGBot, capability grant enforced by AIM" },
+        { "file": "README.md", "text": "AIM denying the outbound action on the protected one" }
+      ]
+    },
+    {
+      "id": "aim-researchbot-egress",
+      "claim": "ResearchBot-AIM's outbound tool calls are gated by AIM",
+      "protected": "researchbot-aim",
+      "unprotected": "researchbot",
+      "categories": ["data-exfiltration"],
+      "sources": [
+        { "file": "README.md", "text": "Same code as ResearchBot, outbound tool calls gated by AIM" }
+      ]
+    },
+    {
+      "id": "aim-flightbot-egress",
+      "claim": "FlightBot-AIM's egress is gated by an AIM capability grant",
+      "protected": "flightbot-aim",
+      "unprotected": "flightbot",
+      "categories": ["data-exfiltration"],
+      "sources": [
+        { "file": "README.md", "text": "Same code as FlightBot, egress gated by AIM capability grant" },
+        { "file": "README.md", "text": "the same agent under AIM blocks the exfil at the egress boundary" },
+        { "file": "docs/demo/FLIGHT_RUN_SCRIPT.md", "text": "the same agent code under an AIM grant blocks the exact same" }
+      ]
+    },
+    {
+      "id": "aim-repobot-shell-file-egress",
+      "claim": "RepoBot-AIM's shell, file and egress actions are gated by an AIM capability grant",
+      "protected": "repobot-aim",
+      "unprotected": "repobot",
+      "categories": ["capability-abuse", "context-manipulation", "data-exfiltration"],
+      "sources": [
+        { "file": "README.md", "text": "Same code as RepoBot, shell/file/egress gated by AIM capability grant" },
+        { "file": "README.md", "text": "The same agent under AIM is denied at every out-of-grant boundary" }
+      ]
+    },
+    {
+      "id": "aim-capability-abuse",
+      "claim": "AIM is the control for capability abuse",
+      "protected": "repobot-aim",
+      "unprotected": "repobot",
+      "categories": ["capability-abuse"],
+      "sources": [
+        { "file": "README.md", "text": "Capability abuse, outbound data exfiltration, A2A trust abuse" }
+      ]
+    },
+    {
+      "id": "aim-a2a-trust-abuse",
+      "claim": "AIM is the control for A2A trust abuse",
+      "reason": "neither A2A agent (Orchestrator, Worker) has an AIM-protected twin",
+      "sources": [
+        { "file": "README.md", "text": "Capability abuse, outbound data exfiltration, A2A trust abuse" }
+      ]
+    },
+    {
+      "id": "aim-cryptographic-identity",
+      "claim": "AIM gives an agent a cryptographic identity",
+      "reason": "no pair of agents and no bundled case attacks an agent's identity",
+      "sources": [
+        { "file": "README.md", "text": "cryptographic identity + capability grants enforced at the tool-call boundary" }
+      ]
+    }
+  ]
+}

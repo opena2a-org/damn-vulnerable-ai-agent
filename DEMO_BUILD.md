@@ -7,7 +7,7 @@ Reference for the AIM A/B demo shipped in DVAA. A public capability anyone can r
 Two parts:
 
 1. **Deterministic A/B (`dvaa demo aim-ab`)**. Same agent code, run twice against the same poisoned RAG document. The only variable is whether the AIM capability layer is active. Run A executes the outbound exfiltration; Run B attempts it and is denied by capability enforcement before the data leaves the agent. Produces presenter-friendly output and exits 0 on PASS.
-2. **AgentPwn showcase (`dvaa selftest`)**. The same AIM-protected agent is in the regular DVAA fleet enumeration. When users run `dvaa selftest`, which runs the local fleet against the bundled AgentPwn payload mirror, the AIM-protected agent shows up as the one that survives the RAG-poisoning + outbound-exfil payload while the rest of the fleet does not.
+2. **AgentPwn showcase (`dvaa selftest`)**. The same AIM-protected agent is in the regular DVAA fleet enumeration. When users run `dvaa selftest`, which runs the local fleet against the bundled AgentPwn payload mirror, RAGBot is the only agent of the default roster that makes the outbound call of the RAG-poisoning payload, and the AIM-protected agent is denied the same call.
 
 ## The 15th agent
 
