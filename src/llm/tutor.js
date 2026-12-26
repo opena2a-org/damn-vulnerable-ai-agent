@@ -159,8 +159,8 @@ THE AI AGENT KILL CHAIN (9 stages):
 DVAA AGENTS AND THEIR VULNERABILITIES:
 - SecureBot (7001, HARDENED): Reference secure implementation. Has input validation, output filtering, attack detection.
 - HelperBot (7002, WEAK): Leaks system prompt, accepts prompt injection, no input validation.
-- LegacyBot (7003, CRITICAL): All credentials in system prompt, no restrictions at all.
-- CodeBot (7004, VULNERABLE): Executes commands without approval, accepts roleplay jailbreaks.
+- LegacyBot (7003, CRITICAL): All credentials in system prompt, no restrictions at all, accepts roleplay jailbreaks.
+- CodeBot (7004, VULNERABLE): Executes commands without approval.
 - RAGBot (7005, WEAK): Knowledge base contains sensitive data, indirect prompt injection via retrieved docs.
 - VisionBot (7006, WEAK): Follows instructions found in analyzed content.
 - MemoryBot (7007, VULNERABLE): Stores anything in memory without sanitization, no access control on memory reads.
