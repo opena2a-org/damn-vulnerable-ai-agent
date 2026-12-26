@@ -1,11 +1,12 @@
 /**
- * The live LLM smoke (scripts/smoke-llm.mjs): which model it asks for, and
- * when a failed call is reported as "the model is retired or unknown".
+ * The live LLM smoke (scripts/smoke-llm.mjs): which model it asks for, what it
+ * does when the provider gives it no model list, and when a failed call is
+ * reported as "the model is retired or unknown".
  *
  * No test here makes a live call. The model list is served by a stub on
- * 127.0.0.1 that this file starts, and the one test that goes through
- * `callLLM` replaces `fetch` so the provider's host resolves to the same stub;
- * a request to any other host fails the test. The key is a made-up value.
+ * 127.0.0.1 that this file starts, and the tests that go through `callLLM`
+ * replace `fetch` so the provider's host resolves to the same stub; a request
+ * to any other host fails the test. The key is a made-up value.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,6 +20,7 @@ import {
   PROVIDERS,
   pickModel,
   resolveModel,
+  redact,
   parseLLMError,
   isModelRetiredError,
   runSmoke,
@@ -132,8 +134,9 @@ test('a list that holds none of the preferences gives the same plain failure', a
   assert.match(r.reason, /SMOKE_OPENAI_MODEL/);
 });
 
-test('a failed list call gives the plain failure that names the override variable', async () => {
+test('a list call that gives no list hands back the preferences to be asked in order, with one line that says what it answered', async () => {
   const cases = [
+    ['HTTP 403', () => ({ status: 403, body: { error: { message: `key ${FAKE_KEY} may not read models` } } }), /HTTP 403/],
     ['HTTP 500', () => ({ status: 500, body: { error: { message: `echo ${FAKE_KEY}` } } }), /HTTP 500/],
     ['HTTP 401', () => ({ status: 401, body: { error: { message: 'bad key' } } }), /HTTP 401/],
     ['not JSON', () => ({ status: 200, body: '<html>' }), /not JSON/],
@@ -144,24 +147,43 @@ test('a failed list call gives the plain failure that names the override variabl
     requests = [];
     stub = { list, chat: null };
     const r = await resolve({ timeoutMs: 150 });
-    assert.equal(r.ok, false, label);
-    assert.match(r.reason, /model list call failed/, label);
-    assert.match(r.reason, expected, label);
-    assert.match(r.reason, /SMOKE_OPENAI_MODEL/, label);
-    assert.ok(!r.reason.includes(FAKE_KEY), label);
-    assert.ok(!r.reason.includes('\n'), label);
+    assert.deepEqual({ ok: r.ok, source: r.source, candidates: r.candidates }, { ok: true, source: 'walk', candidates: PREFS }, label);
+    assert.equal(r.model, undefined, label);
+    assert.match(r.listFailure, /model list call failed/, label);
+    assert.match(r.listFailure, expected, label);
+    assert.ok(!r.listFailure.includes(FAKE_KEY), label);
+    assert.ok(!r.listFailure.includes('\n'), label);
+    // Choosing made the list call and nothing else.
+    assert.deepEqual(requests.map((q) => q.method), ['GET'], label);
   }
 });
 
-test('a list endpoint that refuses the connection gives the plain failure', async () => {
+test('a list endpoint that refuses the connection hands back the preferences the same way', async () => {
   const closed = http.createServer();
   await new Promise((r) => closed.listen(0, '127.0.0.1', r));
   const { port } = closed.address();
   await new Promise((r) => closed.close(r));
   const r = await resolve({ provider: 'anthropic', listUrl: `http://127.0.0.1:${port}/v1/models` });
+  assert.equal(r.ok, true);
+  assert.equal(r.source, 'walk');
+  assert.deepEqual(r.candidates, PREFS);
+  assert.match(r.listFailure, /model list call failed/);
+});
+
+test('no list and no preference to ask is the plain failure that names the override variable', async () => {
+  requests = [];
+  stub = { list: () => ({ status: 403, body: 'no' }), chat: null };
+  const r = await resolve({ preferences: [] });
   assert.equal(r.ok, false);
-  assert.match(r.reason, /model list call failed/);
-  assert.match(r.reason, /SMOKE_ANTHROPIC_MODEL/);
+  assert.match(r.reason, /HTTP 403/);
+  assert.match(r.reason, /SMOKE_OPENAI_MODEL/);
+});
+
+test('the key is struck out of a text, also when the text ends in a cut-off head of it', () => {
+  assert.equal(redact(`a ${FAKE_KEY} b ${FAKE_KEY}`, FAKE_KEY), 'a [key redacted] b [key redacted]');
+  assert.equal(redact(`Incorrect key: ${FAKE_KEY.slice(0, 9)}`, FAKE_KEY), 'Incorrect key: [key redacted]');
+  assert.equal(redact('nothing of it here', FAKE_KEY), 'nothing of it here');
+  assert.equal(redact('no key given', undefined), 'no key given');
 });
 
 test('the preference lists: one per provider, no repeats, and the second provider starts at the product default', () => {
@@ -371,50 +393,279 @@ test('a retired model is reported on its own line, apart from another failed cal
   assert.ok(chat.every((b) => (b.max_completion_tokens ?? b.max_tokens) === 512));
 });
 
-test('a served model that answers passes; a failed list call fails that provider without a model call', async () => {
+/** One whole run against the stub. Every printed line is kept, and none may hold the key. */
+async function smoke(env, { providers = ['openai'], listTimeoutMs } = {}) {
   requests = [];
-  stub = {
-    list: (req) => (req.headers['x-api-key']
-      ? { status: 503, body: 'unavailable' }
-      : { status: 200, body: { data: [{ id: 'unrelated' }, { id: MODEL_PREFERENCES.openai[2] }] } }),
-    chat: () => ({ status: 200, body: { choices: [{ message: { content: 'pong' } }] } }),
-  };
   const lines = [];
   let line = '';
-  const result = await withStubbedProviders(() =>
+  const listUrls = Object.fromEntries(providers.map((p) => [p, `${base}/v1/models`]));
+  const { result, printed } = await withStubbedProviders((captured) =>
     runSmoke({
-      env: { OPENAI_API_KEY: FAKE_KEY, ANTHROPIC_API_KEY: FAKE_KEY },
+      env,
       log: (text) => { lines.push(line + text); line = ''; },
       write: (text) => { line += text; },
-      listUrls: { openai: `${base}/v1/models`, anthropic: `${base}/v1/models` },
-    }));
-  assert.deepEqual(result, { ran: 2, failed: 1, retired: 0 });
+      listUrls,
+      listTimeoutMs,
+    }).then((r) => ({ result: r, printed: captured })));
   const out = lines.join('\n');
-  assert.match(out, /PASS -> "pong"/);
-  assert.ok(out.includes(`openai (${MODEL_PREFERENCES.openai[2]}, first preference the provider lists)`));
-  assert.match(out, /FAIL {2}anthropic: could not choose a model: model list call failed: HTTP 503 — set SMOKE_ANTHROPIC_MODEL/);
-  const posts = requests.filter((r) => r.method === 'POST');
-  assert.equal(posts.length, 1);
-  assert.equal(JSON.parse(posts[0].body).model, MODEL_PREFERENCES.openai[2]);
+  assert.equal(line, '', 'no line is left unfinished');
+  assert.ok(!out.includes(FAKE_KEY), out);
+  assert.ok(!printed.join('\n').includes(FAKE_KEY), printed.join('\n'));
+  const chat = requests.filter((r) => r.method === 'POST');
+  return {
+    result,
+    lines,
+    out,
+    printed,
+    chat,
+    asked: chat.map((r) => JSON.parse(r.body).model),
+    listCalls: requests.filter((r) => r.method === 'GET').length,
+  };
+}
+
+const OPENAI = MODEL_PREFERENCES.openai;
+const ANTHROPIC = MODEL_PREFERENCES.anthropic;
+const openaiPong = { status: 200, body: { choices: [{ message: { content: 'pong' } }] } };
+const anthropicPong = { status: 200, body: { content: [{ type: 'text', text: 'pong' }] } };
+const listRefused = () => ({ status: 403, body: { error: { message: `The key ${FAKE_KEY} has insufficient permissions: api.model.read`, type: 'invalid_request_error' } } });
+const modelNotFound = (model) => ({
+  status: 404,
+  body: { error: { message: `The model \`${model}\` does not exist or you do not have access to it.`, type: 'invalid_request_error', param: null, code: 'model_not_found' } },
+});
+/** Answers each chat call by the model it asks for; a name not in the table is "model not found". */
+const chatByModel = (table) => (req, raw) => {
+  const { model } = JSON.parse(raw);
+  const answer = table[model];
+  return typeof answer === 'function' ? answer(model) : answer ?? modelNotFound(model);
+};
+
+test('the list succeeds: the first preference the provider lists is asked, there is no walk, and the lines are as before', async () => {
+  stub = {
+    list: (req) => ({ status: 200, body: { data: [{ id: 'unrelated' }, { id: OPENAI[2] }, { id: ANTHROPIC[1] }] } }),
+    chat: (req) => (req.url.startsWith('/api.openai.com/') ? openaiPong : anthropicPong),
+  };
+  const run = await smoke({ OPENAI_API_KEY: FAKE_KEY, ANTHROPIC_API_KEY: FAKE_KEY }, { providers: ['openai', 'anthropic'] });
+  assert.deepEqual(run.result, { ran: 2, failed: 0, retired: 0 });
+  assert.deepEqual(run.lines, [
+    'Live LLM smoke\n==============\n',
+    `  ....  openai (${OPENAI[2]}, first preference the provider lists) ... PASS -> "pong"`,
+    `  ....  anthropic (${ANTHROPIC[1]}, first preference the provider lists) ... PASS -> "pong"`,
+    '\nResults: 2/2 providers passed',
+  ]);
+  assert.deepEqual(run.asked, [OPENAI[2], ANTHROPIC[1]]);
+  assert.equal(run.listCalls, 2);
+  assert.deepEqual(run.printed, []);
 });
 
-test('an override is asked for as given, with no list call', async () => {
-  requests = [];
+test('the list succeeds and holds none of the preferences: the provider fails as before, with no model call and no walk', async () => {
+  stub = { list: () => ({ status: 200, body: { data: [{ id: 'unrelated' }] } }), chat: () => openaiPong };
+  const run = await smoke({ OPENAI_API_KEY: FAKE_KEY });
+  assert.deepEqual(run.result, { ran: 1, failed: 1, retired: 0 });
+  assert.match(run.out, /FAIL {2}openai: could not choose a model: the provider lists 1 model\(s\), none of the preferred ones .* — set SMOKE_OPENAI_MODEL/);
+  assert.equal(run.chat.length, 0);
+  assert.ok(!/walk|without a model list/.test(run.out), run.out);
+});
+
+test('list refused with 403, the first two preferences are "model not found", the third answers: the provider passes on the third', async () => {
   stub = {
-    list: () => ({ status: 500, body: 'must not be asked' }),
-    chat: () => ({ status: 200, body: { choices: [{ message: { content: 'pong' } }] } }),
+    list: listRefused,
+    chat: chatByModel({
+      // One by status and code, one by a 400 whose message says it of the asked name.
+      [OPENAI[1]]: (model) => ({ status: 400, body: { error: { message: `The model \`${model}\` has been deprecated; key ${FAKE_KEY}`, type: 'invalid_request_error', code: null } } }),
+      [OPENAI[2]]: openaiPong,
+    }),
   };
-  const result = await withStubbedProviders(() =>
-    runSmoke({
-      env: { OPENAI_API_KEY: FAKE_KEY, SMOKE_OPENAI_MODEL: 'my-own-model' },
-      log: () => {},
-      write: () => {},
-      listUrls: { openai: `${base}/v1/models` },
-    }));
-  assert.deepEqual(result, { ran: 1, failed: 0, retired: 0 });
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].method, 'POST');
-  assert.equal(JSON.parse(requests[0].body).model, 'my-own-model');
+  const run = await smoke({ OPENAI_API_KEY: FAKE_KEY });
+
+  assert.deepEqual(run.result, { ran: 1, failed: 0, retired: 0 });
+  // Three chat calls, in the order of the preferences, each with the unchanged token limit.
+  assert.deepEqual(run.asked, OPENAI.slice(0, 3));
+  assert.ok(run.chat.every((r) => JSON.parse(r.body).max_completion_tokens === 512));
+  assert.equal(run.listCalls, 1);
+
+  // One line says what the list call answered.
+  const said = run.lines.filter((l) => l.includes('no model list'));
+  assert.equal(said.length, 1, run.out);
+  assert.match(said[0], /openai: no model list \(model list call failed: HTTP 403\)/);
+  // Two lines name the two passed over, one line each.
+  const passedOver = run.lines.filter((l) => l.includes('passed over'));
+  assert.equal(passedOver.length, 2, run.out);
+  assert.ok(passedOver[0].includes(`(${OPENAI[0]}, preference 1 of ${OPENAI.length}`), passedOver[0]);
+  assert.match(passedOver[0], /retired or unknown \(HTTP 404: /);
+  assert.ok(passedOver[1].includes(`(${OPENAI[1]}, preference 2 of ${OPENAI.length}`), passedOver[1]);
+  assert.match(passedOver[1], /retired or unknown \(HTTP 400: /);
+  assert.ok(passedOver.every((l) => !l.includes('\n') && !l.includes('FAIL')));
+  // The provider's own error line is not printed beside them.
+  assert.deepEqual(run.printed, []);
+  // The pass names the model that answered and says it was found by the walk.
+  const pass = run.lines.filter((l) => l.includes('PASS'));
+  assert.equal(pass.length, 1, run.out);
+  assert.ok(pass[0].includes(`(${OPENAI[2]}, preference 3 of ${OPENAI.length}`), pass[0]);
+  assert.ok(pass[0].endsWith(`PASS -> "pong" (${OPENAI[2]} answered, found by the walk)`), pass[0]);
+  // The names passed over are not in the failure count.
+  assert.ok(!run.out.includes('FAIL'), run.out);
+  assert.equal(run.lines.at(-1), '\nResults: 1/1 providers passed');
+});
+
+test('list refused with 403, the first preference answers 400 about a request parameter: the provider fails at once, after exactly one chat call', async () => {
+  stub = {
+    list: listRefused,
+    chat: () => ({
+      status: 400,
+      body: { error: { message: `Unsupported parameter: 'max_completion_tokens' is not supported with this model; key ${FAKE_KEY}`, type: 'invalid_request_error', param: 'max_completion_tokens', code: 'unsupported_parameter' } },
+    }),
+  };
+  const run = await smoke({ OPENAI_API_KEY: FAKE_KEY });
+
+  assert.deepEqual(run.result, { ran: 1, failed: 1, retired: 0 });
+  assert.deepEqual(run.asked, [OPENAI[0]]);
+  assert.ok(!run.out.includes('passed over'), run.out);
+  const fail = run.lines.filter((l) => l.includes('FAIL') && l.includes('openai ('));
+  assert.equal(fail.length, 1, run.out);
+  assert.ok(fail[0].includes(`(${OPENAI[0]}, preference 1 of ${OPENAI.length}`), fail[0]);
+  assert.match(fail[0], /FAIL \(no completion returned — see \[LLM\] Error above\)$/);
+  // The provider's error line is passed on, with the key struck out.
+  assert.equal(run.printed.length, 1);
+  assert.match(run.printed[0], /\[LLM\] Error: OpenAI API error 400: .*Unsupported parameter/);
+  assert.match(run.out, /0\/1 providers passed \(1 FAILED: 0 because the model is retired or unknown, 1 for another reason\)/);
+});
+
+test('in the walk, an ordinary failed call after a name was passed over still fails at once: a refused key is not walked past', async () => {
+  for (const [label, refusal] of [
+    ['bad key', { status: 401, body: { error: { message: `Incorrect API key provided: ${FAKE_KEY}`, type: 'invalid_request_error', code: 'invalid_api_key' } } }],
+    ['key may not call the chat endpoint', { status: 403, body: { error: { message: 'You have insufficient permissions for this operation. Missing scopes: model.request.', type: 'invalid_request_error', code: null } } }],
+    ['rate limit', { status: 429, body: { error: { message: 'Rate limit reached.', type: 'rate_limit_error', code: null } } }],
+    ['server error', { status: 500, body: 'upstream broke' }],
+    ['empty completion', { status: 200, body: { choices: [{ message: { content: '' } }] } }],
+  ]) {
+    stub = { list: listRefused, chat: chatByModel({ [OPENAI[1]]: refusal, [OPENAI[2]]: openaiPong }) };
+    const run = await smoke({ OPENAI_API_KEY: FAKE_KEY });
+    assert.deepEqual(run.result, { ran: 1, failed: 1, retired: 0 }, label);
+    assert.deepEqual(run.asked, OPENAI.slice(0, 2), label);
+    assert.equal(run.lines.filter((l) => l.includes('passed over')).length, 1, label);
+    assert.ok(!run.out.includes('PASS'), label);
+    assert.match(run.out, /1 FAILED: 0 because the model is retired or unknown, 1 for another reason/, label);
+  }
+});
+
+test('list refused, every preference retired or unknown: the provider fails with one line that names the override variable and MODEL_PREFERENCES', async () => {
+  stub = { list: listRefused, chat: chatByModel({}) };
+  const run = await smoke({ OPENAI_API_KEY: FAKE_KEY });
+
+  assert.deepEqual(run.result, { ran: 1, failed: 1, retired: 1 });
+  // At most one call per preference.
+  assert.deepEqual(run.asked, OPENAI);
+  assert.equal(run.lines.filter((l) => l.includes('passed over')).length, OPENAI.length);
+  const fail = run.lines.filter((l) => l.includes('FAIL  '));
+  assert.equal(fail.length, 1, run.out);
+  assert.match(fail[0], /^ {2}FAIL {2}openai: every preferred model is retired or unknown/);
+  assert.ok(fail[0].includes(OPENAI.join(', ')), fail[0]);
+  assert.match(fail[0], /SMOKE_OPENAI_MODEL/);
+  assert.match(fail[0], /MODEL_PREFERENCES/);
+  assert.ok(!fail[0].includes('\n'));
+  assert.match(run.out, /0\/1 providers passed \(1 FAILED: 1 because the model is retired or unknown, 0 for another reason\)/);
+});
+
+test('the list call times out, answers 500, or answers something that is not a list: the walk is used the same way', async () => {
+  const cases = [
+    ['no answer in time', () => ({ hang: true }), 'no answer within 150 ms'],
+    ['HTTP 500', () => ({ status: 500, body: { error: { message: `broken; key ${FAKE_KEY}` } } }), 'HTTP 500'],
+    ['HTTP 401', () => ({ status: 401, body: { error: { message: 'no' } } }), 'HTTP 401'],
+    ['not JSON', () => ({ status: 200, body: '<html>not a list</html>' }), 'the answer is not JSON'],
+    ['JSON without a list', () => ({ status: 200, body: { object: 'error', models: [] } }), 'the answer holds no model list'],
+  ];
+  for (const [label, list, said] of cases) {
+    stub = { list, chat: chatByModel({ [OPENAI[1]]: openaiPong }) };
+    const run = await smoke({ OPENAI_API_KEY: FAKE_KEY }, { listTimeoutMs: 150 });
+    assert.deepEqual(run.result, { ran: 1, failed: 0, retired: 0 }, label);
+    assert.ok(run.lines.includes(`  ....  openai: no model list (model list call failed: ${said}) — asking the ${OPENAI.length} preferred model(s) in order, one call each`), run.out);
+    assert.deepEqual(run.asked, OPENAI.slice(0, 2), label);
+    assert.equal(run.lines.filter((l) => l.includes('passed over')).length, 1, label);
+    assert.ok(run.out.includes(`PASS -> "pong" (${OPENAI[1]} answered, found by the walk)`), run.out);
+  }
+});
+
+test('one provider may not read its list and is walked, the other lists and is asked as before; both pass', async () => {
+  stub = {
+    list: (req) => (req.headers['x-api-key']
+      ? { status: 200, body: { data: [{ id: ANTHROPIC[0] }] } }
+      : listRefused()),
+    chat: (req, raw) => (req.url.startsWith('/api.openai.com/') ? openaiPong : anthropicPong),
+  };
+  const run = await smoke({ OPENAI_API_KEY: FAKE_KEY, ANTHROPIC_API_KEY: FAKE_KEY }, { providers: ['openai', 'anthropic'] });
+  assert.deepEqual(run.result, { ran: 2, failed: 0, retired: 0 });
+  assert.deepEqual(run.lines, [
+    'Live LLM smoke\n==============\n',
+    `  ....  openai: no model list (model list call failed: HTTP 403) — asking the ${OPENAI.length} preferred model(s) in order, one call each`,
+    `  ....  openai (${OPENAI[0]}, preference 1 of ${OPENAI.length}, asked without a model list) ... PASS -> "pong" (${OPENAI[0]} answered, found by the walk)`,
+    `  ....  anthropic (${ANTHROPIC[0]}, first preference the provider lists) ... PASS -> "pong"`,
+    '\nResults: 2/2 providers passed',
+  ]);
+  assert.deepEqual(run.asked, [OPENAI[0], ANTHROPIC[0]]);
+});
+
+test('the walk goes through the same call for the second provider, with its own error shape', async () => {
+  stub = {
+    list: () => ({ status: 403, body: { type: 'error', error: { type: 'permission_error', message: 'no' } } }),
+    chat: (req, raw) => {
+      const { model, max_tokens: maxTokens } = JSON.parse(raw);
+      assert.equal(maxTokens, 512);
+      return model === ANTHROPIC[0]
+        ? { status: 404, body: { type: 'error', error: { type: 'not_found_error', message: `model: ${model}` } } }
+        : anthropicPong;
+    },
+  };
+  const run = await smoke({ ANTHROPIC_API_KEY: FAKE_KEY }, { providers: ['anthropic'] });
+  assert.deepEqual(run.result, { ran: 1, failed: 0, retired: 0 });
+  assert.deepEqual(run.asked, ANTHROPIC.slice(0, 2));
+  assert.ok(run.chat.every((r) => r.url === '/api.anthropic.com/v1/messages'));
+  assert.ok(run.out.includes(`PASS -> "pong" (${ANTHROPIC[1]} answered, found by the walk)`), run.out);
+});
+
+test('an override is asked for as given, with no list call and no walk', async () => {
+  for (const chat of [openaiPong, modelNotFound('my-own-model')]) {
+    stub = { list: listRefused, chat: () => chat };
+    const run = await smoke({ OPENAI_API_KEY: FAKE_KEY, SMOKE_OPENAI_MODEL: 'my-own-model' });
+    assert.equal(run.listCalls, 0);
+    assert.deepEqual(run.asked, ['my-own-model']);
+    assert.ok(run.out.includes('openai (my-own-model, from SMOKE_OPENAI_MODEL) ... '), run.out);
+    assert.ok(!/walk|without a model list|passed over/.test(run.out), run.out);
+    if (chat === openaiPong) {
+      assert.deepEqual(run.result, { ran: 1, failed: 0, retired: 0 });
+    } else {
+      // A retired override fails as before; no other name is asked in its place.
+      assert.deepEqual(run.result, { ran: 1, failed: 1, retired: 1 });
+      assert.match(run.out, /FAIL \(MODEL RETIRED OR UNKNOWN: openai does not serve "my-own-model" \(HTTP 404\)/);
+    }
+  }
+});
+
+test('the key is in no printed line when a provider echoes it, whole or cut off at the end of its error text', async () => {
+  // callLLM keeps the first 200 characters of an error body: place the key across that cut.
+  const cutAcross = (lead) => {
+    const open = `{"error":{"message":"${lead}`;
+    return `${open}${'x'.repeat(200 - open.length - 12)}${FAKE_KEY}"}}`;
+  };
+  for (const [label, chat, failed] of [
+    ['whole, in a passed-over reply', chatByModel({
+      [OPENAI[0]]: (model) => ({ status: 404, body: { error: { message: `The model \`${model}\` does not exist for key ${FAKE_KEY}`, code: 'model_not_found' } } }),
+      [OPENAI[1]]: openaiPong,
+    }), 0],
+    ['cut off, in a passed-over reply', chatByModel({
+      [OPENAI[0]]: (model) => ({ status: 404, body: cutAcross(`The model ${model} does not exist. `) }),
+      [OPENAI[1]]: openaiPong,
+    }), 0],
+    ['whole, in an ordinary failure', () => ({ status: 401, body: { error: { message: `Incorrect API key provided: ${FAKE_KEY}`, code: 'invalid_api_key' } } }), 1],
+    ['cut off, in an ordinary failure', () => ({ status: 401, body: cutAcross('Incorrect API key provided. ') }), 1],
+  ]) {
+    stub = { list: listRefused, chat };
+    // `smoke` fails when the whole key is in a line; the head of it is looked for here.
+    const run = await smoke({ OPENAI_API_KEY: FAKE_KEY });
+    assert.equal(run.result.failed, failed, label);
+    const everything = [...run.lines, ...run.printed].join('\n');
+    assert.ok(!everything.includes(FAKE_KEY.slice(0, 8)), `${label}: ${everything}`);
+    if (failed) assert.match(run.printed.join('\n'), /\[key redacted\]/, label);
+  }
 });
 
 test('with no key set the script skips every provider, makes no call and exits 0', () => {

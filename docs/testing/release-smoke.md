@@ -87,7 +87,8 @@ changing its API on us (issue #55: newer OpenAI models started rejecting
 # No model name is a fixed default. For each provider the script asks the
 # provider's model list endpoint with the same key and takes the first name of
 # its preference list (MODEL_PREFERENCES in scripts/smoke-llm.mjs, newest
-# first) that the provider lists today.
+# first) that the provider lists today. A key that may not read the model list
+# is enough: the script then asks the preferences in order (see below).
 OPENAI_API_KEY=sk-... ANTHROPIC_API_KEY=sk-ant-... npm run smoke:llm
 # An explicit model wins, is used as given, and skips the list call:
 SMOKE_OPENAI_MODEL=<a model the provider serves> OPENAI_API_KEY=sk-... npm run smoke:llm
@@ -100,13 +101,38 @@ would miss issue #55. A name is added to a preference list only after the smoke
 has passed on it with `SMOKE_<PROVIDER>_MODEL` set, because a model the provider
 lists is not thereby one the `callLLM` request fits.
 
-Fail the release if any provider with a key set prints `FAIL`. There are three
+The smoke needs one thing of a key: that it can make the chat call. When the
+model list call gives no list (the key may not read it, any other HTTP status,
+no answer in time, an answer that is not a model list), the provider does not
+fail there. The script says so in one line and asks the names of
+`MODEL_PREFERENCES` in order, one call each, through the same `callLLM` path:
+
+```
+  ....  openai: no model list (model list call failed: HTTP 403) — asking the N preferred model(s) in order, one call each
+  ....  openai (<name 1>, preference 1 of N, asked without a model list) ... passed over, retired or unknown (HTTP 404: ...)
+  ....  openai (<name 2>, preference 2 of N, asked without a model list) ... PASS -> "pong" (<name 2> answered, found by the walk)
+```
+
+- A reply that says the asked model is retired or unknown (the rule below)
+  prints one `passed over` line for that name and the next name is asked.
+- The first model that returns a completion is the pass. The names passed over
+  are in the lines above it and are not counted as failed.
+- Any other failed call fails the provider at once and no further name is
+  asked: a request body the model no longer accepts, a bad key, a key that may
+  not make the chat call. That failure is what this smoke exists to show.
+
+Fail the release if any provider with a key set prints `FAIL`. There are four
 kinds, each one line:
 
-- `FAIL  <provider>: could not choose a model: ...` — the model list call
-  failed, or the provider lists none of the preferred names. No model call was
-  made. Set `SMOKE_<PROVIDER>_MODEL`, and update `MODEL_PREFERENCES` if the
-  names in it have been retired.
+- `FAIL  <provider>: could not choose a model: ...` — the provider gave a model
+  list that holds none of the preferred names. No model call was made. Set
+  `SMOKE_<PROVIDER>_MODEL`, and update `MODEL_PREFERENCES` if the names in it
+  have been retired.
+- `FAIL  <provider>: every preferred model is retired or unknown (...)` — there
+  was no model list, and each preferred name in turn was answered as retired
+  or unknown. Set `SMOKE_<PROVIDER>_MODEL` or update `MODEL_PREFERENCES`. If
+  the names are current, the key may not use any of them: that is a matter of
+  the key, not of the code under test.
 - `FAIL (MODEL RETIRED OR UNKNOWN: ...)` — the provider's error is about the
   model that was asked for: the status is `404`, or the error's code or type
   says the model was not found, or the message says of that very model name
@@ -120,6 +146,7 @@ kinds, each one line:
 
 The last line counts the two apart:
 `(N FAILED: X because the model is retired or unknown, Y for another reason)`.
+A provider that passed by the walk counts as passed.
 
 Then the UI steps (only run if you have a key available):
 
