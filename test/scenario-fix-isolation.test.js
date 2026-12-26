@@ -6,6 +6,9 @@
  * the copy. The first two tests run the locally installed HackMyAgent against
  * the real shipped fixture and compare every byte before and after. The last
  * one uses a stub binary to record the exact HackMyAgent argv.
+ *
+ * Every run passes hmaTelemetryOff, so a test run sends no HackMyAgent usage
+ * events.
  */
 
 import { test } from 'node:test';
@@ -67,7 +70,7 @@ async function withFixtureGuard(fn) {
 
 test('a fix run leaves the shipped fixture byte-identical and reports what it changed', { skip }, async () => {
   const result = await withFixtureGuard(() =>
-    runScan({ pkgRoot: REPO_ROOT, name: NAME, expected: EXPECTED, fix: true }));
+    runScan({ pkgRoot: REPO_ROOT, name: NAME, expected: EXPECTED, fix: true, hmaTelemetryOff: true }));
 
   const detail = result.expectedDetail.find(d => d.checkId === 'LLM-001');
   assert.equal(detail?.status, 'fixed', `LLM-001 should be resolved by the fix: ${JSON.stringify(result.expectedDetail)}`);
@@ -96,7 +99,7 @@ test('the diff summary counts changed lines exactly', () => {
 
 test('a plain scan leaves the shipped fixture byte-identical', { skip }, async () => {
   const result = await withFixtureGuard(() =>
-    runScan({ pkgRoot: REPO_ROOT, name: NAME, expected: EXPECTED }));
+    runScan({ pkgRoot: REPO_ROOT, name: NAME, expected: EXPECTED, hmaTelemetryOff: true }));
   assert.deepEqual(result.fired, EXPECTED, `LLM-001 should fire on the shipped fixture: ${JSON.stringify(result)}`);
   assert.equal(result.changes, null);
 });
@@ -123,7 +126,7 @@ test('every HackMyAgent scan is local-only, static and scoped to the fixture cop
   const pkgRoot = path.join(root, 'pkg');
   fs.cpSync(path.join(SCENARIO_DIR, 'vulnerable'), path.join(pkgRoot, 'scenarios', NAME, 'vulnerable'), { recursive: true });
 
-  await runScan({ pkgRoot, name: NAME, expected: EXPECTED, fix: true, hmaBin: stub });
+  await runScan({ pkgRoot, name: NAME, expected: EXPECTED, fix: true, hmaBin: stub, hmaTelemetryOff: true });
 
   const scans = fs.readFileSync(log, 'utf-8').trim().split('\n').map(line => JSON.parse(line))
     .filter(argv => argv[0] === 'secure');

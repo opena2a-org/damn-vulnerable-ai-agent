@@ -7,6 +7,8 @@
  *   path the dashboard and `dvaa scan` use (runScan);
  * - README metadata the scenario browser parses is well formed;
  * - the unicode-stego-package fixture carries real invisible codepoints.
+ *
+ * The scans pass hmaTelemetryOff, so a test run sends no HackMyAgent usage events.
  */
 
 import { test } from 'node:test';
@@ -84,7 +86,7 @@ test('every expected check fires on the shipped fixture', { skip: getHmaBinPath(
   const results = [];
   for (let i = 0; i < targets.length; i += 6) {
     results.push(...await Promise.all(targets.slice(i, i + 6).map(s =>
-      runScan({ pkgRoot: REPO_ROOT, name: s.name, expected: s.expected }))));
+      runScan({ pkgRoot: REPO_ROOT, name: s.name, expected: s.expected, hmaTelemetryOff: true }))));
   }
   const problems = [];
   for (const r of results) {
