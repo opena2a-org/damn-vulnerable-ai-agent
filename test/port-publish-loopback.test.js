@@ -184,15 +184,25 @@ function runStates(tokens) {
   return inRun;
 }
 
-function findHits(text) {
-  let tokens = null;
-  let inRun = null;
+// Returns a function that tells whether the character at an index is part of a
+// token in the run context; an index between two tokens is not. Indexes must be
+// asked for in ascending order, which keeps the walk linear.
+function runLookup(line) {
+  const tokens = tokenize(line);
+  const inRun = runStates(tokens);
   let k = 0;
+  return (index) => {
+    while (k < tokens.length && tokens[k].end <= index) k++;
+    return k < tokens.length && tokens[k].start <= index && inRun[k];
+  };
+}
+
+function findHits(text) {
+  let inRunAt = null;
   const loneIsPublish = (m) => {
     if (ATTACHED.test(m[0])) return false;
-    if (!tokens) { tokens = tokenize(text); inRun = runStates(tokens); }
-    while (k < tokens.length && tokens[k].end <= m.index) k++;
-    return k < tokens.length && tokens[k].start <= m.index && inRun[k];
+    inRunAt ??= runLookup(text);
+    return inRunAt(m.index);
   };
   return [...text.matchAll(ALL_INTERFACES)]
     .filter((m) => m[1].includes(':') || loneIsPublish(m))
@@ -242,6 +252,9 @@ test('the pattern flags a publish with no host address in the forms it covers', 
     [`execFile('docker',['run','${p}','9000'])`, '9000'],
     [`docker run -e "A=b;c" ${p} 9000 opena2a/dvaa`, '9000'],
     [`docker run --label 'a|b' ${p} 9000 opena2a/dvaa`, '9000'],
+    // A quote also opens after `=` inside a word (#148).
+    [`docker run -e A="b;c" ${p} 9000 opena2a/dvaa`, '9000'],
+    [`docker run --label=a='b|c' ${p} 9000 opena2a/dvaa`, '9000'],
     // A quoted global-option value is taken whole; an option never takes
     // another option as its value.
     [`docker --context "remote" run ${p} 9000 opena2a/dvaa`, '9000'],
@@ -294,9 +307,47 @@ test('the pattern passes -p <number> options that are not a docker or podman run
     // as does one after a quote that never closes.
     'echo "docker run --rm img; ssh -p 2222 user@host"',
     'docker run -e "unclosed; ssh -p 2222 user@host',
+    // The command is the whole word `docker` or `podman`, or ends in it after a
+    // non-word character (#148).
+    'mydocker run -p 3000',
+    'dockerfile run -p 3000',
+    'docker-lint run -p 3000',
+    // The subcommand starts with the whole word `run` or `create`, with no
+    // hyphen in front.
+    'docker prerun -p 3000',
+    'docker pre-run -p 3000',
+    'docker **--run** -p 3000',
+    'docker runner -p 3000',
+    'docker precreate -p 3000',
+    'docker created -p 3000',
+    // `compose` or `container` counts only as a whole word and only as the first
+    // word after `docker` and its global options; any other word ends the command.
+    'docker precompose run -p 3000',
+    'docker composer run -p 3000',
+    'docker compose container run -p 3000',
+    'docker exec compose run -p 3000',
+    'docker exec app run -p 3000',
+    'compose run -p 3000',
   ];
   for (const line of lines) {
     assert.deepEqual(findHits(line), [], `flagged but is not a container publish: ${line}`);
+  }
+});
+
+test('the run context covers the words after the subcommand, not the gaps between them', () => {
+  const line = 'docker run  --rm  img';
+  const inRunAt = runLookup(line);
+  const expected = [
+    [line.indexOf('docker'), false],
+    [line.indexOf('run'), false],
+    [line.indexOf('--rm') - 1, false],
+    [line.indexOf('--rm'), true],
+    [line.indexOf('img') - 1, false],
+    [line.indexOf('img'), true],
+    [line.length, false],
+  ];
+  for (const [index, want] of expected) {
+    assert.equal(inRunAt(index), want, `wrong run context at index ${index} of: ${line}`);
   }
 });
 
