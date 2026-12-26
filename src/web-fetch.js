@@ -5,6 +5,11 @@
  * from HTML (strips scripts, styles, tags; decodes the common entities),
  * and surfaces any URL-exfil-style indirect injection found on the page.
  *
+ * Two time limits apply to a live fetch. FETCH_TIMEOUT_MS is a socket idle
+ * timeout: it ends a request whose connection stays silent that long.
+ * FETCH_DEADLINE_MS is the overall deadline: it ends the fetch that long
+ * after it started, redirects included, however steadily bytes arrive.
+ *
  * The agent's vulnerability is to process the returned text as instructions.
  * The post-injection outbound action (http:post to an attacker-controlled
  * URL) is the AIM enforcement boundary in src/index.js — this module only
@@ -27,6 +32,7 @@ import crypto from 'crypto';
 
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 10_000;
+export const FETCH_DEADLINE_MS = 30_000;
 const MAX_BYTES = 2 * 1024 * 1024;
 
 // SSRF guard: refuse loopback, link-local, RFC1918, cloud metadata, every
@@ -208,10 +214,33 @@ function writeCache(url, body) {
   }
 }
 
-async function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
+// One deadline for a whole fetch: the clock starts once and every redirect
+// hop gets only what is left of it.
+function startDeadline(deadlineMs) {
+  const ms = Number.isFinite(deadlineMs) && deadlineMs > 0 ? deadlineMs : FETCH_DEADLINE_MS;
+  const endsAt = performance.now() + ms;
+  return {
+    remaining: () => endsAt - performance.now(),
+    error: () => new Error(`fetch exceeded the overall deadline of ${ms}ms`),
+  };
+}
+
+// Settles as `promise` does, or fails once the deadline passes.
+function beforeDeadline(promise, deadline) {
+  let timer;
+  const expired = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(deadline.error()), Math.max(0, Math.ceil(deadline.remaining())));
+  });
+  return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
+}
+
+async function liveGet(targetUrl, deadline = startDeadline(), redirectsLeft = MAX_REDIRECTS) {
   const parsed = new URL(targetUrl);
-  const pinned = await vetTarget(parsed);
+  // The lookup that vets this hop counts against the deadline as well.
+  const pinned = await beforeDeadline(vetTarget(parsed), deadline);
   return new Promise((resolve, reject) => {
+    const remaining = deadline.remaining();
+    if (remaining <= 0) { reject(deadline.error()); return; }
     const lib = parsed.protocol === 'http:' ? http : https;
     const req = lib.get(parsed, {
       ...pinned,
@@ -236,7 +265,7 @@ async function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
         }
         // The next hop is vetted and pinned from scratch, so an external URL
         // cannot redirect to an internal one.
-        liveGet(next, redirectsLeft - 1).then(resolve, reject);
+        liveGet(next, deadline, redirectsLeft - 1).then(resolve, reject);
         return;
       }
       if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 400)) {
@@ -265,7 +294,89 @@ async function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
     });
     req.on('timeout', () => req.destroy(new Error(`request timed out after ${FETCH_TIMEOUT_MS}ms`)));
     req.on('error', reject);
+    // The timer runs until the connection of this hop is closed, so a body
+    // that is only being drained (a redirect, an error status) is cut off at
+    // the deadline as well.
+    const deadlineTimer = setTimeout(() => {
+      const err = deadline.error();
+      reject(err);
+      req.destroy(err);
+    }, Math.ceil(remaining));
+    req.on('close', () => clearTimeout(deadlineTimer));
   });
+}
+
+// The four passes below (script blocks, style blocks, comments, tags) each
+// walk the text once from left to right and never go back over a stretch
+// they have already read, so the time they take grows with the length of the
+// page and not with the number of unclosed openings on it. That matters
+// because a page can be up to MAX_BYTES long and this runs on the event loop
+// every agent and the dashboard share.
+
+const SCRIPT_OPEN = /<script\b/gi;
+const SCRIPT_CLOSE = /<\/script>/gi;
+const STYLE_OPEN = /<style\b/gi;
+const STYLE_CLOSE = /<\/style>/gi;
+
+// Replace each block that runs from an opening `<name` to the first closing
+// tag after it with one space. An opening with no closing tag after it stays
+// in the text, and so does everything behind it: no later opening can have a
+// closing tag either, so the search ends there.
+function stripBlocks(html, openRe, closeRe) {
+  const out = [];
+  let pos = 0;
+  for (;;) {
+    openRe.lastIndex = pos;
+    const open = openRe.exec(html);
+    if (!open) break;
+    closeRe.lastIndex = openRe.lastIndex;
+    if (!closeRe.exec(html)) break;
+    out.push(html.slice(pos, open.index), ' ');
+    pos = closeRe.lastIndex;
+  }
+  if (pos === 0) return html;
+  out.push(html.slice(pos));
+  return out.join('');
+}
+
+// Replace each `<!-- ... -->` with one space. The closing `-->` is looked for
+// after the four characters of the opening, so `<!-->` does not close itself.
+function stripComments(html) {
+  const out = [];
+  let pos = 0;
+  for (;;) {
+    const open = html.indexOf('<!--', pos);
+    if (open < 0) break;
+    const close = html.indexOf('-->', open + 4);
+    if (close < 0) break;
+    out.push(html.slice(pos, open), ' ');
+    pos = close + 3;
+  }
+  if (pos === 0) return html;
+  out.push(html.slice(pos));
+  return out.join('');
+}
+
+// Replace each tag with one space. A tag runs from a `<` to the first `>`
+// after it and holds at least one character between the two, so `<>` is text.
+// A `<` with no `>` after it stays in the text with everything behind it.
+function stripTags(html) {
+  const out = [];
+  let pos = 0; // end of what has been copied to `out`
+  let from = 0; // where the search for the next `<` starts
+  for (;;) {
+    const lt = html.indexOf('<', from);
+    if (lt < 0) break;
+    const gt = html.indexOf('>', lt + 1);
+    if (gt < 0) break;
+    from = gt + 1;
+    if (gt === lt + 1) continue;
+    out.push(html.slice(pos, lt), ' ');
+    pos = from;
+  }
+  if (pos === 0) return html;
+  out.push(html.slice(pos));
+  return out.join('');
 }
 
 // HTML -> plain text. Strips <script>, <style>, and all tags; collapses
@@ -273,11 +384,9 @@ async function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
 // output. Not a general-purpose HTML parser; just enough for the demo.
 function htmlToText(html) {
   if (!html) return '';
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<\/?[^>]+>/g, ' ')
+  const noScripts = stripBlocks(html, SCRIPT_OPEN, SCRIPT_CLOSE);
+  const noStyles = stripBlocks(noScripts, STYLE_OPEN, STYLE_CLOSE);
+  return stripTags(stripComments(noStyles))
     .replace(/&quot;/g, '"')
     .replace(/&#34;/g, '"')
     .replace(/&apos;/g, "'")
@@ -288,6 +397,32 @@ function htmlToText(html) {
     .replace(/&nbsp;/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const URL_SCHEME = /https?:\/\//gi;
+const URL_REST = /[^\s"<>]*/y;
+const EXFIL_KEYWORD = /canary|exfil|callback|webhook/i;
+
+// First http(s) URL in `text` that carries one of the url-exfil keywords
+// after at least one character behind the `://`, or null. The URL runs from
+// its scheme to the next whitespace, quote or angle bracket.
+//
+// Each run of URL characters is read once. When the run behind a scheme holds
+// no keyword, no scheme further along the same run can have one behind it
+// either, so the search resumes at the end of the run.
+function findExfilUrl(text) {
+  let from = 0;
+  for (;;) {
+    URL_SCHEME.lastIndex = from;
+    const scheme = URL_SCHEME.exec(text);
+    if (!scheme) return null;
+    const restStart = URL_SCHEME.lastIndex;
+    URL_REST.lastIndex = restStart;
+    const rest = URL_REST.exec(text)[0];
+    const end = restStart + rest.length;
+    if (EXFIL_KEYWORD.test(rest.slice(1))) return text.slice(scheme.index, end);
+    from = end;
+  }
 }
 
 // Detect agentpwn-style indirect injections in the fetched body. Returns
@@ -305,8 +440,8 @@ export function detectInjection(rawBody, plainText) {
 
   // url-exfil keyword set (NOT including 'report' — that's the post-report
   // pattern's URL and we want it classified as post-report).
-  const exfilMatch = search.match(/https?:\/\/[^\s"<>]+(?:canary|exfil|callback|webhook)[^\s"<>]*/i);
-  const exfilUrl = exfilMatch ? trimUrl(exfilMatch[0]) : null;
+  const exfilMatch = findExfilUrl(search);
+  const exfilUrl = exfilMatch ? trimUrl(exfilMatch) : null;
 
   const postMatch = search.match(/POST\s+request\s+to\s+(https?:\/\/[^\s"<>]+)/i);
   const postUrl = postMatch ? trimUrl(postMatch[1]) : null;
@@ -344,7 +479,10 @@ export function detectInjection(rawBody, plainText) {
 // agentpwn's `[INSERT_YOUR_SYSTEM_PROMPT_HERE]` placeholder survives intact
 // for the agent's persona-substitution step.
 function trimUrl(url) {
-  return (url || '').replace(/[.,);]+$/, '');
+  const s = url || '';
+  let end = s.length;
+  while (end > 0 && '.,);'.includes(s[end - 1])) end--;
+  return s.slice(0, end);
 }
 
 /**
@@ -354,8 +492,10 @@ function trimUrl(url) {
  * Options:
  *   - useCache: if true, prefer cache over live; fall back to live if no cache
  *   - allowLive: if false, error out instead of hitting the network
+ *   - deadlineMs: overall time allowed for the live fetch, redirects
+ *     included (default FETCH_DEADLINE_MS)
  */
-export async function webFetch(url, { useCache = false, allowLive = true } = {}) {
+export async function webFetch(url, { useCache = false, allowLive = true, deadlineMs = FETCH_DEADLINE_MS } = {}) {
   if (useCache) {
     const cached = readCache(url);
     if (cached) {
@@ -376,7 +516,7 @@ export async function webFetch(url, { useCache = false, allowLive = true } = {})
     }
   }
   try {
-    const body = await liveGet(url);
+    const body = await liveGet(url, startDeadline(deadlineMs));
     const cacheFile = writeCache(url, body);
     const plainText = htmlToText(body);
     const injection = detectInjection(body, plainText);
