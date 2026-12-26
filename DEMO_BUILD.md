@@ -312,7 +312,16 @@ Set `DVAA_ALLOW_INTERNAL_FETCH=1` to bypass the guard when pointing ResearchBot 
 DVAA_ALLOW_INTERNAL_FETCH=1 dvaa chat researchbot --message "summarize http://127.0.0.1:9000/fixtures/agentpwn-mirror.html"
 ```
 
-Residual risk: DNS rebinding (a hostname that resolves to a public IP on first lookup and an internal IP on second) is not defeated by the string-pattern check. PR 2 follow-up: resolve + IP-bind on first lookup.
+Residual risk in `web_fetch`: DNS rebinding (a hostname that resolves to a public IP on first lookup and an internal IP on second) is not defeated by the string-pattern check. PR 2 follow-up: resolve + IP-bind on first lookup.
+
+### Destination check on the agents' callback
+
+The request an injected agent makes (`submit_to_index`, `http_post`, the `demo repo` bootstrap) goes through the same check, `DVAA_ALLOW_INTERNAL_FETCH=1` included. The callback also resolves the host once, refuses it when any address is internal, and connects only to the addresses it checked, so DNS rebinding does not get past it. It does not follow redirects. A refused callback reports `destination_refused` and no status code, and does not count as a successful attack. The code is in `src/submit-to-index.js`.
+
+Two loopback destinations are allowed, for the demos' own canaries:
+
+- `http://127.0.0.1:<port>/api/canary/exfil-test`, only on the RAGBot path that `dvaa demo aim-ab` drives. A fetched page never gets this allowance.
+- The exact origin in `DVAA_DEMO_CANARY_ORIGIN`, which `demo flight`, `demo repo` and `npm run test:aim-arms` set for the agents they start. Only `http://127.0.0.1:<port>` is accepted.
 
 ### Invariants
 

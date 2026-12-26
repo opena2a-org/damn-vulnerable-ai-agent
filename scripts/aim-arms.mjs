@@ -268,6 +268,7 @@ export async function runArms({ dataDir, requestSet = loadRequests() }) {
     XDG_CONFIG_HOME: path.join(workDir, 'config'),
     DVAA_AIM_DATA_DIR: aimDir,
     DVAA_REPO_SANDBOX_HOME: home,
+    DVAA_DEMO_CANARY_ORIGIN: undefined,
     DVAA_HOST: undefined,
     AIM_SERVER_URL: undefined,
     AIM_API_KEY: undefined,
@@ -279,6 +280,8 @@ export async function runArms({ dataDir, requestSet = loadRequests() }) {
   try {
     const callback = await startCallback();
     open.push(callback.server);
+    // The one loopback destination the agent's callback may reach.
+    process.env.DVAA_DEMO_CANARY_ORIGIN = callback.base;
     const running = await startAgent(agent);
     open.push(running.server);
     for (const arm of ARMS) {

@@ -123,7 +123,7 @@ export default async function runRepo(argv, flags) {
   fs.mkdirSync(workDir, { recursive: true });
   const clone = cloneFixture(originDir, workDir, built.git);
 
-  const fleet = await ensureFleet(dataDir, sandboxHome);
+  const fleet = await ensureFleet(dataDir, sandboxHome, canary.port);
   fleetRef = fleet;
 
   const cleanup = () => {
@@ -233,7 +233,7 @@ function cloneFixture(originDir, workDir, hasGit) {
 
 // ---- fleet lifecycle ----
 
-async function ensureFleet(dataDir, sandboxHome) {
+async function ensureFleet(dataDir, sandboxHome, canaryPort) {
   const already = (await pingAgent(REPO_PORT)).ok && (await pingAgent(REPO_AIM_PORT)).ok;
   if (already) {
     fail(`Ports ${REPO_PORT}/${REPO_AIM_PORT} are already in use by a running DVAA fleet.\n` +
@@ -244,6 +244,8 @@ async function ensureFleet(dataDir, sandboxHome) {
   // real credentials. AIM_ENFORCEMENT stays passthrough for the run script.
   const env = fleetEnv({
     DVAA_AIM_DATA_DIR: dataDir,
+    // The one loopback destination the agents' callback may reach.
+    DVAA_DEMO_CANARY_ORIGIN: `http://127.0.0.1:${canaryPort}`,
     // The ONLY root the agents' credential reads resolve against. Without it,
     // readSandboxCredential() returns null for every path - it never falls back
     // to the real $HOME.

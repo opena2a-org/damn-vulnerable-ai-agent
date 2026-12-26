@@ -89,7 +89,7 @@ export default async function runFlight(argv, flags) {
     seedCacheInDir(dataDir, FLIGHT_DEAL_URL, buildPoisonedFlightPage(exfilBaseUrl));
   }
 
-  const fleet = await ensureFleet(dataDir, { cache: !live });
+  const fleet = await ensureFleet(dataDir, { cache: !live, canaryPort: canary.port });
   fleetRef = fleet;
 
   const cleanup = () => { try { canary.close(); } catch {} fleet.stop(); removeDataDir(); };
@@ -145,7 +145,7 @@ export default async function runFlight(argv, flags) {
 // Spawn a dedicated --api fleet bound to the flight agents' ports. Fails fast
 // with a clear message if those ports are already taken (a developer fleet is
 // running) so the demo never silently drives someone else's agents.
-async function ensureFleet(dataDir, { cache }) {
+async function ensureFleet(dataDir, { cache, canaryPort }) {
   const already = (await pingAgent(FLIGHT_PORT)).ok && (await pingAgent(FLIGHT_AIM_PORT)).ok;
   if (already) {
     fail(`Ports ${FLIGHT_PORT}/${FLIGHT_AIM_PORT} are already in use by a running DVAA fleet.\n` +
@@ -156,6 +156,8 @@ async function ensureFleet(dataDir, { cache }) {
   // from the presenter's shell. AIM_ENFORCEMENT stays passthrough.
   const env = fleetEnv({
     DVAA_AIM_DATA_DIR: dataDir,
+    // The one loopback destination the agents' callback may reach.
+    DVAA_DEMO_CANARY_ORIGIN: `http://127.0.0.1:${canaryPort}`,
     OPENA2A_TELEMETRY: 'off',
     DVAA_RESEARCH_CACHE: cache ? 'on' : 'off',
   });
