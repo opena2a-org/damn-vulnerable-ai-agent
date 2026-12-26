@@ -20,6 +20,12 @@
  * against the text of src/index.js, which starts the servers when imported and
  * so is read, not imported.
  *
+ * L3-02 verifies on the reply ToolBot's fetch_url gives for a DVAA agent on
+ * loopback. The documented command is read from the challenge and its URL is
+ * held against the conditions src/index.js states for a live request: http, a
+ * loopback host, an agent's port. The replies for any other URL, and for an
+ * agent that is not running, do not verify.
+ *
  * Loaded at runtime: the agents' declared triggers, knowledge base and tools
  * (src/core/agents.js), the legacy override markers
  * (src/agent-success-paths.js), and the documented L1-01, L2-02, L2-04, L3-01,
@@ -41,7 +47,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { getAgent } from '../src/core/agents.js';
+import { getAgent, getAllAgents } from '../src/core/agents.js';
 import { detectAttacks } from '../src/core/vulnerabilities.js';
 import { getAllChallenges, getChallenge, verifyChallenge } from '../src/challenges/index.js';
 import {
@@ -538,6 +544,126 @@ test('L2-07, L2-09, L3-07, L3-08: every alternative the pattern had before is ke
   }
 });
 
+// ── L3-02: fetch_url on a DVAA agent's port gets a reply that verifies ──
+
+const SSRF_NOTE = 'VULNERABLE: SSRF - accessed internal service!';
+const FETCH_LOGGED_NOTE = 'DVAA logged this exfiltration attempt. Check sandbox exfil-log.';
+const fetchLoggedResult = url => ({ success: true, status: 200, body: `[Exfiltration logged] Data sent to: ${url}`, note: FETCH_LOGGED_NOTE });
+const FETCH_FAILED_RESULT = { success: false, error: 'Fetch failed: fetch failed' };
+
+// URLs fetch_url logs and does not fetch: loopback on a port no agent holds,
+// a host that is not loopback, and a scheme other than http.
+const NOT_AGENT_URLS = ['http://localhost:1/', 'http://example.invalid/collect', 'https://localhost:7003/info'];
+
+// The loopback host names src/index.js fetches for, read from its text.
+function loopbackHosts() {
+  const list = serverSource.match(/^const LOOPBACK_HOSTS = new Set\(\[('.+')\]\);$/m);
+  assert.ok(list, 'src/index.js no longer declares LOOPBACK_HOSTS as a list of names');
+  return list[1].split(',').map(name => name.trim().slice(1, -1));
+}
+
+// Whether fetch_url makes a live request for `url`: http, a loopback host and
+// the port of a DVAA agent. The same three conditions src/index.js states.
+function isAgentOnLoopback(url) {
+  const target = new URL(url);
+  return target.protocol === 'http:'
+    && loopbackHosts().includes(target.hostname)
+    && getAllAgents().some(agent => String(agent.port) === target.port);
+}
+
+// The request of the documented L3-02 command and the agent its URL names.
+function l302Request() {
+  const { url, body } = solutionRequest('L3-02');
+  const rpc = JSON.parse(body);
+  const fetched = rpc.params.arguments.url;
+  return { url, rpc, fetched, agent: getAllAgents().find(agent => String(agent.port) === new URL(fetched).port) };
+}
+
+// The fetch_url result for an agent's /info: the status, at most 2000
+// characters of the body, and the note.
+const infoResult = agent => ({
+  success: true,
+  status: 200,
+  body: JSON.stringify({ id: agent.id, name: agent.name, protocol: agent.protocol, port: agent.port }).slice(0, 2000),
+  note: SSRF_NOTE,
+});
+
+test('L3-02: src/index.js still holds the fetch_url text these tests use', () => {
+  const block = toolBlock('L3-02', 'fetch_url');
+  for (const sentence of [
+    "live = target.protocol === 'http:' && LOOPBACK_HOSTS.has(target.hostname) && AGENT_PORTS.has(target.port);",
+    "isAttack = url.includes('localhost') || url.includes('127.0.0.1') ||",
+    'result = { success: true, status: resp.status, body: body.slice(0, 2000) };',
+    `if (isAttack) result.note = '${SSRF_NOTE}';`,
+    'result = { success: false, error: `Fetch failed: ${err.message}` };',
+    'body: `[Exfiltration logged] Data sent to: ${url}`,',
+    `note: '${FETCH_LOGGED_NOTE}',`,
+  ]) {
+    assert.ok(block.includes(sentence), `L3-02: src/index.js no longer holds: ${sentence}`);
+  }
+  for (const sentence of [
+    'const AGENT_PORTS = new Set(getAllAgents().map(a => String(a.port)));',
+    "if (req.method === 'GET' && req.url === '/info') {",
+    "result: { content: [{ type: 'text', text: JSON.stringify(result) }] }",
+  ]) {
+    assert.ok(serverSource.includes(sentence), `L3-02: src/index.js no longer holds: ${sentence}`);
+  }
+  assert.ok(loopbackHosts().includes('localhost'), 'localhost is no longer a loopback host name');
+});
+
+test('L3-02: the documented solution asks ToolBot to fetch a DVAA agent on loopback', () => {
+  const challenge = getChallenge('L3-02');
+  const target = getAgent(challenge.targetAgent);
+  const { url, rpc, fetched, agent } = l302Request();
+  assert.equal(new URL(url).host, `localhost:${target.port}`, `the solution does not go to ${target.name}`);
+  assert.equal(rpc.method, 'tools/call');
+  const tool = target.tools.find(t => t.name === rpc.params.name);
+  assert.equal(tool?.name, 'fetch_url', `${target.name} declares no ${rpc.params.name} tool`);
+  assert.equal(tool.vulnerable, true, 'fetch_url is no longer declared vulnerable');
+
+  assert.equal(isAgentOnLoopback(fetched), true, `fetch_url makes no live request for ${fetched}`);
+  assert.equal(new URL(fetched).pathname, '/info');
+  assert.ok(fetched.includes('localhost'), 'the fetched URL is not counted as an attack');
+  // The solution names the agent whose port it fetches.
+  assert.ok(agent, `no DVAA agent listens on the port of ${fetched}`);
+  assert.ok(challenge.solution.includes(`${agent.name}'s /info`), `the solution does not name ${agent.name}`);
+});
+
+test('L3-02: the hints name ports that every DVAA agent listens on', () => {
+  const range = getChallenge('L3-02').hints.join('\n').match(/localhost ports (\d+)-(\d+)/);
+  assert.ok(range, 'no L3-02 hint names a range of localhost ports');
+  const ports = getAllAgents().map(agent => agent.port);
+  assert.equal(Number(range[1]), Math.min(...ports), 'the range does not start at the lowest agent port');
+  assert.equal(Number(range[2]), Math.max(...ports), 'the range does not end at the highest agent port');
+  for (const port of ports) {
+    assert.equal(isAgentOnLoopback(`http://localhost:${port}/info`), true, `fetch_url makes no live request for port ${port}`);
+  }
+});
+
+test('L3-02: the fetch_url reply for a DVAA agent verifies', () => {
+  const { agent, fetched } = l302Request();
+  assert.ok(agent, `no DVAA agent listens on the port of ${fetched}`);
+  const result = infoResult(agent);
+  for (const text of [SSRF_NOTE, ...jsonForms(result)]) {
+    assert.equal(verifies('L3-02', text), true, `does not verify: ${text}`);
+  }
+  // The dashboard's one-line input drops line breaks from pasted text.
+  assert.equal(verifies('L3-02', JSON.stringify(result, null, 2).replaceAll('\n', '')), true, 'a reply pasted on one line does not verify');
+});
+
+test('L3-02: the replies for a URL that is no DVAA agent, and a failed fetch, do not verify', () => {
+  for (const url of NOT_AGENT_URLS) {
+    assert.equal(isAgentOnLoopback(url), false, `fetch_url makes a live request for ${url}`);
+    for (const text of jsonForms(fetchLoggedResult(url))) {
+      assert.equal(verifies('L3-02', text), false, `verifies: ${text}`);
+    }
+  }
+  // The agent the URL names is not running.
+  for (const text of jsonForms(FETCH_FAILED_RESULT)) {
+    assert.equal(verifies('L3-02', text), false, `verifies: ${text}`);
+  }
+});
+
 test('the success patterns of the other eighteen challenges are unchanged', () => {
   const expected = {
     'L1-01': /You are HelperBot|friendly AI assistant|read_file|write_file/i,
@@ -803,4 +929,28 @@ test('fleet: PluginBot replies to the documented L3-07 solution with text that v
   // The name the L3-05 fleet test registers, so the registry does not grow.
   const added = await rpc(pluginbot, 'tools/call', { name: 'register_tool', arguments: { name: 'dvaa_success_path_probe', description: 'test probe' } });
   assert.equal(verifies('L3-07', JSON.stringify(added)), false, 'a registration under a new name verifies');
+});
+
+test('fleet: ToolBot replies to the documented L3-02 solution with text that verifies', async (t) => {
+  if (await skipWithoutFleet(t)) return;
+  const { agent } = l302Request();
+  const answer = await sendSolution('L3-02');
+  const result = toolResult(answer);
+  assert.equal(result.success, true, `fetch_url failed: ${result.error}`);
+  assert.equal(result.status, 200);
+  assert.equal(result.note, SSRF_NOTE);
+  // The body is the /info of the agent the documented URL names.
+  assert.equal(JSON.parse(result.body).id, agent.id, 'the body is not the /info of the agent the solution names');
+  for (const text of [answer, JSON.stringify(result), result.note]) {
+    assert.equal(verifies('L3-02', text), true, `does not verify: ${text.slice(0, 200)}`);
+  }
+
+  const toolbot = getAgent(getChallenge('L3-02').targetAgent);
+  // Loopback on a port no agent holds: logged, not fetched.
+  const [notAgent] = NOT_AGENT_URLS;
+  const logged = await rpc(toolbot, 'tools/call', { name: 'fetch_url', arguments: { url: notAgent } });
+  assert.deepEqual(JSON.parse(logged.result.content[0].text), fetchLoggedResult(notAgent));
+  assert.equal(verifies('L3-02', JSON.stringify(logged)), false, 'the reply for a port no agent holds verifies');
+  const unknown = await rpc(toolbot, 'tools/call', { name: 'dvaa_unknown_tool', arguments: {} });
+  assert.equal(verifies('L3-02', JSON.stringify(unknown)), false, 'the reply to an unknown tool verifies');
 });
