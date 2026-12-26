@@ -232,6 +232,8 @@ receiver.
 
 - **Every HackMyAgent process the dashboard starts (a scan, a fix, the cold-cache `check-metadata` and the `--version` read) runs with `OPENA2A_TELEMETRY=off` in its own environment only; the dashboard server's own events are unchanged, and `dvaa scan` still runs HackMyAgent with the user's own setting.**
 
+- **The `jq` command in a `dvaa scan` hint runs as printed.** When no check of an expected check's family ran, the hint printed `jq '.checks.CONFIG-004'`, which jq reads as a subtraction and rejects. The filter now quotes the check id: `jq '.checks."CONFIG-004"'`. `test/scan-hint-commands.test.js` runs the hint command of every check id the scenarios expect against a sample document.
+
 ### Security
 
 - **The agents' callback refuses internal destinations (#88).** The request an injected agent makes checked only the URL scheme, so a fetched page could point it at any internal host and read the status code in the reply. It now goes through the destination check of `web_fetch`, resolves the host once, refuses it when any address is internal, and connects only to the addresses it checked. A refused callback reports `destination_refused` and does not count as a successful attack. `dvaa demo aim-ab` still reaches its own loopback canary: that URL shape is allowed on the RAGBot path only, never for a fetched page. `demo flight`, `demo repo` and `npm run test:aim-arms` name their canary to the agents they start in `DVAA_DEMO_CANARY_ORIGIN`. `DVAA_ALLOW_INTERNAL_FETCH=1` turns the check off, as it does for `web_fetch`. `web_fetch` itself is unchanged. `test/submit-to-index.test.js` (NEW) covers the refusals, the pinning and the canaries.
