@@ -248,7 +248,7 @@ The honest claim is narrow, exactly as with the existing aim-ab demo: AIM denied
 
 ### Live agentpwn.com vs cached
 
-Live by default. The web_fetch tool fetches the target URL with redirect follow (max 3), 10s timeout, 2MB body cap. On a successful live fetch, the body is cached under `<DVAA_AIM_DATA_DIR or .dvaa-aim>/research-cache/<sha256(url)>.html` for stage fallback.
+Live by default. The web_fetch tool fetches the target URL with redirect follow (max 3), 10s socket idle timeout, 30s overall deadline, 2MB body cap. The idle timeout ends a request whose connection stays silent for 10 seconds. The overall deadline ends the fetch 30 seconds after it started, redirects included, even if the server is still sending bytes. On a successful live fetch, the body is cached under `<DVAA_AIM_DATA_DIR or .dvaa-aim>/research-cache/<sha256(url)>.html` for stage fallback.
 
 Force cache-first with `DVAA_RESEARCH_CACHE=on`:
 

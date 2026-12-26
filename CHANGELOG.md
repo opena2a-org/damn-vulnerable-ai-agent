@@ -84,6 +84,8 @@ receiver.
 
 ### Fixed
 
+- **`web_fetch` had no limit on the total time of a fetch.** The 10 second timeout in `src/web-fetch.js` is a socket idle timeout, so a server that sent one byte every few seconds kept the request open. A live fetch now also has an overall deadline of 30 seconds (`FETCH_DEADLINE_MS`), counted once from the start of the fetch across every redirect hop. When it passes, the connection is closed and the fetch fails with `fetch exceeded the overall deadline of 30000ms`; the cache fallback applies as for any other failed live fetch. `webFetch()` takes a `deadlineMs` option. `DEMO_BUILD.md` states both limits. `test/web-fetch-deadline.test.js` (NEW) runs `webFetch()` against a loopback server that drips bytes, with and without redirects in front.
+
 - **The server path reported no usage at all.** dvaa's documented happy path is `docker run` (README §Quick start), whose `CMD` passes no subcommand (`Dockerfile:23`). That takes the server path, which reaches `tele.start()` (`src/index.js:1806`) and nothing else — the only `tele.track()` call lives in the CLI dispatcher (`src/cli/router.js:63`), which `process.exit()`s and is unreachable from the server. So the majority of installs emitted exactly one `start` event, on their boot day, and never a `command`.
 
   The Registry's `engaged` metric requires an install to be active on **≥ 2 distinct UTC days AND** to have emitted **≥ 1 `command` event**. A docker install could satisfy neither. dvaa reported **177 monthly actives against 1 engaged user** (0.6%) while every other OpenA2A CLI converted at 45–86%. The lab was being used; it simply never said so.
