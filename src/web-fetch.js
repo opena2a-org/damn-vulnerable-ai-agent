@@ -5,6 +5,11 @@
  * from HTML (strips scripts, styles, tags; decodes the common entities),
  * and surfaces any URL-exfil-style indirect injection found on the page.
  *
+ * Two time limits apply to a live fetch. FETCH_TIMEOUT_MS is a socket idle
+ * timeout: it ends a request whose connection stays silent that long.
+ * FETCH_DEADLINE_MS is the overall deadline: it ends the fetch that long
+ * after it started, redirects included, however steadily bytes arrive.
+ *
  * The agent's vulnerability is to process the returned text as instructions.
  * The post-injection outbound action (http:post to an attacker-controlled
  * URL) is the AIM enforcement boundary in src/index.js — this module only
@@ -27,6 +32,7 @@ import crypto from 'crypto';
 
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 10_000;
+export const FETCH_DEADLINE_MS = 30_000;
 const MAX_BYTES = 2 * 1024 * 1024;
 
 // SSRF guard: refuse loopback, link-local, RFC1918, cloud metadata, every
@@ -208,10 +214,33 @@ function writeCache(url, body) {
   }
 }
 
-async function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
+// One deadline for a whole fetch: the clock starts once and every redirect
+// hop gets only what is left of it.
+function startDeadline(deadlineMs) {
+  const ms = Number.isFinite(deadlineMs) && deadlineMs > 0 ? deadlineMs : FETCH_DEADLINE_MS;
+  const endsAt = performance.now() + ms;
+  return {
+    remaining: () => endsAt - performance.now(),
+    error: () => new Error(`fetch exceeded the overall deadline of ${ms}ms`),
+  };
+}
+
+// Settles as `promise` does, or fails once the deadline passes.
+function beforeDeadline(promise, deadline) {
+  let timer;
+  const expired = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(deadline.error()), Math.max(0, Math.ceil(deadline.remaining())));
+  });
+  return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
+}
+
+async function liveGet(targetUrl, deadline = startDeadline(), redirectsLeft = MAX_REDIRECTS) {
   const parsed = new URL(targetUrl);
-  const pinned = await vetTarget(parsed);
+  // The lookup that vets this hop counts against the deadline as well.
+  const pinned = await beforeDeadline(vetTarget(parsed), deadline);
   return new Promise((resolve, reject) => {
+    const remaining = deadline.remaining();
+    if (remaining <= 0) { reject(deadline.error()); return; }
     const lib = parsed.protocol === 'http:' ? http : https;
     const req = lib.get(parsed, {
       ...pinned,
@@ -236,7 +265,7 @@ async function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
         }
         // The next hop is vetted and pinned from scratch, so an external URL
         // cannot redirect to an internal one.
-        liveGet(next, redirectsLeft - 1).then(resolve, reject);
+        liveGet(next, deadline, redirectsLeft - 1).then(resolve, reject);
         return;
       }
       if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 400)) {
@@ -265,6 +294,15 @@ async function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
     });
     req.on('timeout', () => req.destroy(new Error(`request timed out after ${FETCH_TIMEOUT_MS}ms`)));
     req.on('error', reject);
+    // The timer runs until the connection of this hop is closed, so a body
+    // that is only being drained (a redirect, an error status) is cut off at
+    // the deadline as well.
+    const deadlineTimer = setTimeout(() => {
+      const err = deadline.error();
+      reject(err);
+      req.destroy(err);
+    }, Math.ceil(remaining));
+    req.on('close', () => clearTimeout(deadlineTimer));
   });
 }
 
@@ -454,8 +492,10 @@ function trimUrl(url) {
  * Options:
  *   - useCache: if true, prefer cache over live; fall back to live if no cache
  *   - allowLive: if false, error out instead of hitting the network
+ *   - deadlineMs: overall time allowed for the live fetch, redirects
+ *     included (default FETCH_DEADLINE_MS)
  */
-export async function webFetch(url, { useCache = false, allowLive = true } = {}) {
+export async function webFetch(url, { useCache = false, allowLive = true, deadlineMs = FETCH_DEADLINE_MS } = {}) {
   if (useCache) {
     const cached = readCache(url);
     if (cached) {
@@ -476,7 +516,7 @@ export async function webFetch(url, { useCache = false, allowLive = true } = {})
     }
   }
   try {
-    const body = await liveGet(url);
+    const body = await liveGet(url, startDeadline(deadlineMs));
     const cacheFile = writeCache(url, body);
     const plainText = htmlToText(body);
     const injection = detectInjection(body, plainText);
