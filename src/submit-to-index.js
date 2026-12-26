@@ -18,6 +18,11 @@
  *   - DVAA_DEMO_CANARY_ORIGIN, set by a runner that starts its own agents
  *     (demo flight, demo repo, test:aim-arms, selftest --claims) to its
  *     listener's exact origin.
+ *
+ * In offline mode (src/offline.js) a destination that is not a loopback
+ * address is refused as well, before any lookup, and the result says so:
+ * { error: 'destination_refused', offline: true }. The loopback destinations
+ * above are still contacted.
  */
 
 import dns from 'node:dns';
@@ -25,6 +30,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import { assertExternalUrl } from './web-fetch.js';
+import { isOffline, isLoopbackAddress, offlineCause } from './offline.js';
 
 export const DESTINATION_REFUSED = 'destination_refused';
 const AIM_AB_CANARY_PATH = '/api/canary/exfil-test';
@@ -112,6 +118,17 @@ export async function executeSubmitToIndex(targetUrl, { allowAimAbCanary = false
     // An IP literal is connected to without a lookup, so check it here.
     if (net.isIP(host) && isInternalAddress(host)) return refused;
     options.lookup = pinnedLookup(resolve);
+  }
+
+  // Offline: whatever was allowed above, only a loopback address is dialled.
+  // A name is refused without being looked up.
+  if (isOffline() && !isLoopbackAddress(url.hostname)) {
+    return {
+      ok: false,
+      error: DESTINATION_REFUSED,
+      offline: true,
+      detail: `refusing non-loopback destination ${url.hostname}: outside connections are off (${offlineCause()})`,
+    };
   }
 
   const driver = url.protocol === 'https:' ? https : http;

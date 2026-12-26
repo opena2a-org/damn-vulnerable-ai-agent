@@ -35,6 +35,26 @@
 import https from 'https';
 import http from 'http';
 import { URL } from 'url';
+import { isOffline, isLoopbackHost, offlineCause } from './offline.js';
+
+export const OFFLINE_REFUSED = 'offline_refused';
+
+/**
+ * In offline mode (src/offline.js) a report is sent only to an AIM server on
+ * loopback, the one docs/demo/setup-aim-local.sh starts. Returns the refusal
+ * for any other server, or null when the report may be sent.
+ */
+export function offlineRefusal(serverUrl) {
+  if (!isOffline()) return null;
+  let host;
+  try { host = new URL(serverUrl).hostname; } catch { return null; }
+  if (isLoopbackHost(host)) return null;
+  return {
+    ok: false,
+    error: OFFLINE_REFUSED,
+    detail: `not reporting to ${host}: outside connections are off (${offlineCause()})`,
+  };
+}
 
 const VERIFICATIONS_PATH = '/api/v1/sdk-api/verifications';
 
@@ -123,6 +143,8 @@ export async function postVerification({
   if (!serverUrl || !cloudAgentId || !publicKey || typeof signFn !== 'function') {
     return { ok: false, error: 'missing_config' };
   }
+  const refused = offlineRefusal(serverUrl);
+  if (refused) return refused;
 
   const timestamp = new Date().toISOString();
 

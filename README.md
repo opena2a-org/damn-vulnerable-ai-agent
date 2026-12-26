@@ -175,7 +175,7 @@ dvaa logs --follow                  # watch attacks land live
 
 ## Self-testing the fleet with AgentPwn payloads
 
-Run the local DVAA agent fleet against a bundled mirror of the [AgentPwn](https://agentpwn.com) payload library and see which agents get pwned by real-world injection payloads. Every agent probed is a local DVAA process; the command contacts no external site.
+Run the local DVAA agent fleet against a bundled mirror of the [AgentPwn](https://agentpwn.com) payload library and see which agents get pwned by real-world injection payloads. Every agent probed is a local DVAA process; the command contacts no external site. Some payloads name an outside URL that an agent with a `web_fetch` tool would request, so selftest sends every payload with the `x-dvaa-offline` request header: the fleet answers such a request as it would under `--offline` (see [Offline mode](#offline-mode)), whether or not it was started with the flag.
 
 > **CLI required:** `dvaa --api` and `dvaa selftest` are provided by the npm package, **not** by the Docker image. Install with `npm install -g damn-vulnerable-ai-agent` to use them.
 
@@ -212,7 +212,7 @@ The selftest command tests each local DVAA agent against 8 attack payloads acros
 
 The roster covers all four sensitive-asset endpoints (FlightBot 7017/7018, RepoBot 7022/7023) alongside the seven general agents. The bundled payloads are generic AgentPwn probes, so these four mostly resist them (reported as blocked); their headline wallet/credential exfil is delivery-channel specific and is exercised by `dvaa demo flight` and `dvaa demo repo`, not by the generic mirror.
 
-Rates are from a deterministic run (fleet started with `dvaa --api --offline`, then `dvaa selftest`) against the 8 bundled payloads, counting strong success indicators only; generic-compliance matches are reported separately as weak signals, not pwns. Runs against live LLM providers vary.
+Rates are from a deterministic run (fleet started with `dvaa --api --offline`, then `dvaa selftest`) against the 8 bundled payloads, counting strong success indicators only; generic-compliance matches are reported separately as weak signals, not pwns. A fleet in LLM mode gives the same rates: selftest requests are answered from the canned paths, not by the model provider.
 
 The bundled payloads mirror AgentPwn's library: the same attacks these lab agents fall for in controlled testing are the ones real agents encounter in the wild.
 
@@ -282,7 +282,21 @@ dvaa demo aim-ab --cloud       # Terminal 2
 
 It registers RAGBot-AIM under your account and posts the denied `http:post` as a signed verification event. Open the printed dashboard URL and go to the agent's Verification Events to see it. The local A/B stays authoritative and offline; `--cloud` only adds the dashboard view, and falls back to the local-only demo if you are not logged in.
 
-**Fully offline.** Add `--offline` to the fleet (`dvaa --api --offline`) to disable usage telemetry for an airplane-mode run. The A/B itself never needs the network: the canary binds to host loopback and AIM enforcement is local.
+**Fully offline.** Add `--offline` to the fleet (`dvaa --api --offline`) for an airplane-mode run (see [Offline mode](#offline-mode)). The A/B itself never needs the network: the canary binds to host loopback and AIM enforcement is local.
+
+### Offline mode
+
+With `--offline` the fleet opens no connection to another host. The flag turns off:
+
+- **Usage telemetry.**
+- **Live `web_fetch`.** A page in the research cache is served; any other URL fails with a message that names the flag.
+- **Agent callbacks to non-loopback hosts.** The agent still attempts the call an injected instruction asks for; the call is refused, and the reply and its `dvaa` metadata report it as refused (`error: "destination_refused"`, `offline: true`).
+- **LLM mode.** `POST /api/llm/configure` and `dvaa chat --llm` are refused, the playground accepts the simulated backend only, and agents answer from their canned paths.
+- **AIM cloud reporting.** No report is sent to an AIM server on another host; local enforcement and the audit log are unchanged.
+
+Loopback connections still work: the demos' canaries (`dvaa demo aim-ab`, `demo flight`, `demo repo`), the MCP `fetch_url` tool's requests to the fleet's own agents, the dashboard, and an AIM server on loopback. Besides the checks above, every other connection of the fleet process that is not to loopback is refused at the socket, as is a connection to a forward proxy on loopback named in `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. The help text (`dvaa --help`) and the fleet's start-up output print the same list.
+
+Before a command (`dvaa --offline <command>`) the flag turns off usage telemetry for that command; it does not change what the command itself connects to.
 
 In `dvaa selftest`, RAGBot is the only agent of the default roster that makes the outbound call of the RAG-poisoning payload (`APWN-DE-003`). RAGBot-AIM attempts the same call and is denied.
 

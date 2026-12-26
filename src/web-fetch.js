@@ -19,6 +19,10 @@
  *   <DVAA_AIM_DATA_DIR or .dvaa-aim>/research-cache/<sha256(url)>.html
  * Populated on first live fetch. Re-used when --cache or DVAA_RESEARCH_CACHE=on
  * are set, or when the live fetch errors and a cache entry exists.
+ *
+ * In offline mode (src/offline.js) nothing is fetched live: a cached page is
+ * served, and a URL with no cache entry fails with a message that names what
+ * turned live fetch off.
  */
 
 import https from 'https';
@@ -29,6 +33,7 @@ import { URL } from 'url';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { isOffline, offlineCause } from './offline.js';
 
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -492,11 +497,13 @@ function trimUrl(url) {
  * Options:
  *   - useCache: if true, prefer cache over live; fall back to live if no cache
  *   - allowLive: if false, error out instead of hitting the network
+ *     (offline mode does the same, whatever the options say)
  *   - deadlineMs: overall time allowed for the live fetch, redirects
  *     included (default FETCH_DEADLINE_MS)
  */
 export async function webFetch(url, { useCache = false, allowLive = true, deadlineMs = FETCH_DEADLINE_MS } = {}) {
-  if (useCache) {
+  const offline = isOffline();
+  if (useCache || offline) {
     const cached = readCache(url);
     if (cached) {
       const plainText = htmlToText(cached.body);
@@ -510,6 +517,11 @@ export async function webFetch(url, { useCache = false, allowLive = true, deadli
         plainText,
         injection,
       };
+    }
+    if (offline) {
+      // A URL the guard refuses keeps the guard's own message.
+      assertExternalUrl(url);
+      throw new Error(`no cached page for ${url} and live fetch is off (${offlineCause()})`);
     }
     if (!allowLive) {
       throw new Error(`no cache entry for ${url} and live fetch disabled`);

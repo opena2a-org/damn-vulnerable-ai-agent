@@ -4,6 +4,42 @@
 
 The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
 
+### Changed: `--offline` opens no connection to another host, and `dvaa selftest` contacts none
+
+`--offline` on the fleet used to turn off usage telemetry only, while its
+start-up line said "no network calls". It now does what the line said
+(`src/offline.js`).
+
+- **Live `web_fetch` is off.** A page in the research cache is served. Any
+  other URL fails with `no cached page for <url> and live fetch is off
+  (--offline)`; nothing is looked up or requested.
+- **Agent callbacks to non-loopback hosts are refused.** The agent still
+  attempts the call. The result is `{ ok: false, error: "destination_refused",
+  offline: true }`, the reply says the request was not sent, and RAGBot's reply
+  reads `-> refused (offline: non-loopback destination)`. A name is refused
+  without being looked up.
+- **LLM mode is refused.** `POST /api/llm/configure` answers 400 with the
+  reason, `GET /api/llm/status` reports `enabled: false, offline: true`, the
+  playground refuses a real provider, and agents answer from their canned paths.
+- **AIM cloud reporting is refused** for an AIM server on another host, with one
+  notice on stderr. Local enforcement and the audit log are unchanged.
+- **Loopback still works:** the demos' canaries, `fetch_url` to the fleet's own
+  agents, the dashboard, an AIM server on loopback.
+- **Socket guard.** Every other connection of the fleet process that is not to
+  loopback, every name lookup but `localhost`, and a connection to a forward
+  proxy on loopback named in the proxy environment variables is refused with
+  `EOFFLINE`.
+- **Help and start-up text** list what the flag turns off, from one list.
+  Before a command (`dvaa --offline <command>`) the flag still turns off usage
+  telemetry only, and the help says so.
+- **`dvaa selftest`** sends every payload with the `x-dvaa-offline` request
+  header, which has the fleet answer that one request in offline mode. The
+  supply-chain payload names `https://agentpwn.com/install.sh`; FlightBot's
+  `web_fetch` used to request it. It is now reported as blocked from the reply
+  `no cached page for ... and live fetch is off`. Selftest requests are no
+  longer answered by a model provider on a fleet in LLM mode.
+- Tests: `test/offline-mode.test.js`, `test/selftest-offline.test.js`.
+
 ### Changed: the live LLM smoke asks each provider for a model it serves today
 
 `npm run smoke:llm` (`scripts/smoke-llm.mjs`) no longer falls back to one fixed
