@@ -12,10 +12,23 @@ model name per provider.
 - **Model choice.** When `SMOKE_<PROVIDER>_MODEL` is not set, the script asks
   the provider's model list endpoint with the same key and takes the first name
   of `MODEL_PREFERENCES` (one list per provider, newest first, kept in one
-  place in the script) that the provider lists. If the list call fails or none
-  of the preferred names is listed, that provider fails with one line that says
-  so and names the override variable. An explicit `SMOKE_<PROVIDER>_MODEL` is
-  used as given and no list call is made.
+  place in the script) that the provider lists. If the provider lists none of
+  the preferred names, that provider fails with one line that says so and names
+  the override variable. An explicit `SMOKE_<PROVIDER>_MODEL` is used as given
+  and no list call is made.
+- **A key that may not read the model list is enough.** The smoke needs one
+  thing of a key: that it can make the chat call. When the list call gives no
+  list (refused for lack of permission, any other HTTP status, no answer in
+  time, an answer that is not a model list), the script says so in one line and
+  asks the names of `MODEL_PREFERENCES` in order, one call each, through the
+  same `callLLM` path. A reply that says the asked model is retired or unknown
+  prints one line for that name and the next name is asked. The first model
+  that returns a completion is the pass, and its line names the model and says
+  it was found by the walk. Any other failed call (a request body the model no
+  longer accepts, a bad key, a refused call) fails the provider at once and no
+  further name is asked. When every preferred name is retired or unknown, the
+  provider fails with one line that names the override variable and
+  `MODEL_PREFERENCES`. A provider that passed by the walk counts as passed.
 - **A retired model is reported as that.** A failed call is reported as
   `MODEL RETIRED OR UNKNOWN` only when the provider's error is about the model
   that was asked for: status `404`, a code or type that says the model was not
@@ -23,10 +36,11 @@ model name per provider.
   retired, not found or does not exist. An error that says something else is
   deprecated (a request parameter, an endpoint, a header) is an ordinary failed
   call. Both kinds still fail the run, and the result line counts them apart.
-- The key is still never printed, the token limit and the timeouts are
+- The key is still never printed, also not when a provider's error text echoes
+  it and the text is cut off inside it. The token limit and the timeouts are
   unchanged, and the list call has its own timeout.
-- `test/smoke-llm-model-resolution.test.js` covers the choice and the rule
-  against a local stub server. No test makes a live call.
+- `test/smoke-llm-model-resolution.test.js` covers the choice, the walk and the
+  rule against a local stub server. No test makes a live call.
 
 ### Added: `dvaa demo repo` - repo-local agent-config injection
 

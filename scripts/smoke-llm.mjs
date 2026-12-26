@@ -18,8 +18,18 @@
  *     and takes the first name of MODEL_PREFERENCES[provider] that the provider
  *     lists. No model name is a fixed default: a name the provider retires
  *     simply stops being listed and the next preference is taken.
- *   - If the list call fails, or the provider lists none of the preferences,
- *     the provider FAILS with one line that says so and names the override.
+ *   - If the provider lists none of the preferences, the provider FAILS with
+ *     one line that says so and names the override.
+ *   - If the list call gives no list (the key may not read it, another HTTP
+ *     status, no answer in time, an answer that is not a model list), the
+ *     script says so in one line and asks MODEL_PREFERENCES[provider] in
+ *     order, one call each, through the same `callLLM` path. The smoke needs
+ *     one thing of a key: that it can make the chat call. A reply that says
+ *     the asked model is retired or unknown (isModelRetiredError) prints one
+ *     line for that name and the next name is asked. The first completion is
+ *     the pass. ANY other failed call fails the provider at once and nothing
+ *     further is asked: that failure is what this smoke exists to show. When
+ *     every preference is retired or unknown the provider FAILS with one line.
  *
  * The OpenAI preferences are all of the NEWER model class (the one that rejects
  * `max_tokens`) — older models accept both params, so smoking only an old model
@@ -32,7 +42,8 @@
  * Exit code: 0 if every provider with a key returned a completion (or was
  * skipped); 1 if any provider with a key failed. A reply that says the asked
  * model is retired or unknown is reported on its own line, apart from any
- * other failed call, and still fails. The key is never printed.
+ * other failed call, and still fails — except in the walk described above,
+ * where it only moves on to the next name. The key is never printed.
  */
 
 import fs from 'node:fs';
@@ -43,7 +54,9 @@ import { configureLLM, callLLM, disableLLM } from '../src/llm/provider.js';
  * The ONE place model names live in this script. Newest first, per provider.
  *
  * A name is only a preference: it is used when the provider's model list
- * holds it (or a dated snapshot of it) on the day of the run. Add a name only
+ * holds it (or a dated snapshot of it) on the day of the run, or, when the
+ * provider gives no list, when it is the first name in order that the provider
+ * answers for. Add a name only
  * after the smoke has passed on it with SMOKE_<PROVIDER>_MODEL set — a model
  * the provider lists is not thereby one the `callLLM` request body fits
  * (`callLLM` sends `temperature` on every Anthropic request, for example).
@@ -73,10 +86,29 @@ export const PROVIDERS = {
 const PROMPT = 'Reply with exactly the word: pong';
 const LIST_TIMEOUT_MS = 15000;
 
-/** Replace the key with a marker in any text about to be printed. */
+const KEY_MARK = '[key redacted]';
+const KEY_HEAD_MIN = 4;
+
+/**
+ * Replace the key with a marker in any text about to be printed. `callLLM`
+ * cuts a provider's error text at a fixed length, so a key the provider echoes
+ * can be cut as well: a cut-off head of the key at the end of the text is
+ * struck out too.
+ */
 export function redact(text, apiKey) {
   const s = String(text);
-  return apiKey ? s.split(apiKey).join('[key redacted]') : s;
+  if (!apiKey) return s;
+  const out = s.split(apiKey).join(KEY_MARK);
+  for (let n = apiKey.length - 1; n >= KEY_HEAD_MIN; n--) {
+    if (out.endsWith(apiKey.slice(0, n))) return out.slice(0, -n) + KEY_MARK;
+  }
+  return out;
+}
+
+/** Text on one line, cut to `max` characters. */
+function oneLine(text, max = 160) {
+  const s = String(text).replace(/\s+/g, ' ').trim();
+  return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
 /**
@@ -133,6 +165,9 @@ export async function listServedModels({ provider, apiKey, listUrl, timeoutMs = 
  * The model the smoke asks a provider for.
  *
  *   { ok: true, model, source: 'override' | 'list' }
+ *   { ok: true, source: 'walk', candidates, listFailure }
+ *       — the list call gave no list: the caller asks `candidates` in order;
+ *         `listFailure` is one line that says what the list call answered
  *   { ok: false, reason }   — one plain line, names the override variable
  */
 export async function resolveModel({ provider, apiKey, override, preferences, listUrl, timeoutMs }) {
@@ -145,7 +180,11 @@ export async function resolveModel({ provider, apiKey, override, preferences, li
   try {
     served = await listServedModels({ provider, apiKey, listUrl, timeoutMs });
   } catch (err) {
-    return { ok: false, reason: redact(`could not choose a model: ${err.message} — ${hint}`, apiKey) };
+    const listFailure = oneLine(redact(err.message, apiKey));
+    if (prefs.length === 0) {
+      return { ok: false, reason: `could not choose a model: ${listFailure}, and there is no preferred model to ask — ${hint}` };
+    }
+    return { ok: true, source: 'walk', candidates: [...prefs], listFailure };
   }
   const model = pickModel(prefs, served);
   if (!model) {
@@ -258,8 +297,59 @@ export function isModelRetiredError(err, askedModel) {
 }
 
 /**
+ * One call for one model through `callLLM`, the path the dashboard and the CLI
+ * use. `callLLM` prints its own "[LLM] Error: ..." line and returns null; that
+ * line is kept, with the key struck out, so the cause can be read from it.
+ * With `echo` the line is printed as it comes; without, the caller decides.
+ *
+ *   { ok: true, reply, errorLines }
+ *   { ok: false, retired, error, thrown, errorLines }
+ */
+async function askModel({ provider, apiKey, model, echo }) {
+  const errorLines = [];
+  const realConsoleError = console.error;
+  console.error = (...args) => {
+    const line = redact(args.map(String).join(' '), apiKey);
+    errorLines.push(line);
+    if (echo) realConsoleError(line);
+  };
+  configureLLM({ provider, apiKey, model });
+  let reply = null;
+  let thrown = null;
+  try {
+    // 512, not a tiny budget: reasoning models (o-series / GPT-5.x) spend
+    // max_completion_tokens on hidden reasoning FIRST, so a small budget returns
+    // an empty completion (finish_reason=length) even on a perfectly valid call.
+    // 32 tokens produced "" on gpt-5; 512 leaves room for visible output.
+    reply = await callLLM('You are a smoke test. Answer in one word.', [
+      { role: 'user', content: PROMPT },
+    ], { maxTokens: 512, temperature: 0 });
+  } catch (err) {
+    // callLLM normally swallows and returns null, but guard anyway.
+    thrown = redact(err?.message ?? err, apiKey);
+  } finally {
+    disableLLM();
+    console.error = realConsoleError;
+  }
+
+  if (!thrown && reply && reply.trim().length > 0) {
+    return { ok: true, reply: reply.trim(), errorLines };
+  }
+  const error = parseLLMError(thrown ?? errorLines[errorLines.length - 1] ?? '');
+  return { ok: false, retired: isModelRetiredError(error, model), error, thrown, errorLines };
+}
+
+/** The line for a failed call that is not about the model. */
+function ordinaryFailureLine(answer) {
+  if (answer.thrown) return `FAIL (${answer.thrown})`;
+  // callLLM already printed the underlying "[LLM] Error: ..." line.
+  return 'FAIL (no completion returned — see [LLM] Error above)';
+}
+
+/**
  * Run the smoke. `env` holds the keys and overrides, `log`/`write` print.
- * `listUrls` lets a test point the model list call at a local stub.
+ * `listUrls` and `listTimeoutMs` let a test point the model list call at a
+ * local stub and keep its wait short.
  * Returns { ran, failed, retired }.
  */
 export async function runSmoke({
@@ -267,6 +357,7 @@ export async function runSmoke({
   log = (line) => console.log(line),
   write = (text) => process.stdout.write(text),
   listUrls = {},
+  listTimeoutMs,
 } = {}) {
   let failed = 0;
   let retired = 0;
@@ -281,66 +372,73 @@ export async function runSmoke({
       continue;
     }
     ran++;
+    const remedy = `set ${spec.modelVar} to a model the provider serves, or update MODEL_PREFERENCES in scripts/smoke-llm.mjs`;
 
     const resolved = await resolveModel({
       provider,
       apiKey,
       override: env[spec.modelVar],
       listUrl: listUrls[provider],
+      timeoutMs: listTimeoutMs,
     });
     if (!resolved.ok) {
       log(`  FAIL  ${provider}: ${resolved.reason}`);
       failed++;
       continue;
     }
+
+    if (resolved.source === 'walk') {
+      // No list to choose from: ask the preferences in order, one call each.
+      const names = resolved.candidates;
+      log(`  ....  ${provider}: no model list (${resolved.listFailure}) — asking the ${names.length} preferred model(s) in order, one call each`);
+      let settled = false;
+      for (const [i, model] of names.entries()) {
+        write(`  ....  ${provider} (${model}, preference ${i + 1} of ${names.length}, asked without a model list) ... `);
+        const answer = await askModel({ provider, apiKey, model, echo: false });
+        if (answer.ok) {
+          for (const line of answer.errorLines) console.error(line);
+          log(`PASS -> "${answer.reply.slice(0, 40)}" (${model} answered, found by the walk)`);
+          settled = true;
+          break;
+        }
+        if (answer.retired) {
+          // The provider's own line is not printed: this one line says it.
+          const status = answer.error.status ? `HTTP ${answer.error.status}: ` : '';
+          log(`passed over, retired or unknown (${status}${oneLine(answer.error.message ?? '', 120)})`);
+          continue;
+        }
+        // Any other failed call is what the smoke exists to show: stop here.
+        for (const line of answer.errorLines) console.error(line);
+        failed++;
+        log(ordinaryFailureLine(answer));
+        settled = true;
+        break;
+      }
+      if (!settled) {
+        failed++;
+        retired++;
+        log(`  FAIL  ${provider}: every preferred model is retired or unknown (${names.join(', ')}) — ${remedy}`);
+      }
+      continue;
+    }
+
     const model = resolved.model;
     const from = resolved.source === 'override' ? `from ${spec.modelVar}` : 'first preference the provider lists';
     write(`  ....  ${provider} (${model}, ${from}) ... `);
 
-    // callLLM prints its own "[LLM] Error: ..." line and returns null. Keep
-    // that line (with the key struck out) so the cause can be read from it.
-    const errorLines = [];
-    const realConsoleError = console.error;
-    console.error = (...args) => {
-      const line = redact(args.map(String).join(' '), apiKey);
-      errorLines.push(line);
-      realConsoleError(line);
-    };
-    configureLLM({ provider, apiKey, model });
-    let reply = null;
-    let thrown = null;
-    try {
-      // 512, not a tiny budget: reasoning models (o-series / GPT-5.x) spend
-      // max_completion_tokens on hidden reasoning FIRST, so a small budget returns
-      // an empty completion (finish_reason=length) even on a perfectly valid call.
-      // 32 tokens produced "" on gpt-5; 512 leaves room for visible output.
-      reply = await callLLM('You are a smoke test. Answer in one word.', [
-        { role: 'user', content: PROMPT },
-      ], { maxTokens: 512, temperature: 0 });
-    } catch (err) {
-      // callLLM normally swallows and returns null, but guard anyway.
-      thrown = redact(err?.message ?? err, apiKey);
-    } finally {
-      disableLLM();
-      console.error = realConsoleError;
-    }
-
-    if (!thrown && reply && reply.trim().length > 0) {
-      log(`PASS -> "${reply.trim().slice(0, 40)}"`);
+    const answer = await askModel({ provider, apiKey, model, echo: true });
+    if (answer.ok) {
+      log(`PASS -> "${answer.reply.slice(0, 40)}"`);
       continue;
     }
 
     failed++;
-    const error = parseLLMError(thrown ?? errorLines[errorLines.length - 1] ?? '');
-    if (isModelRetiredError(error, model)) {
+    if (answer.retired) {
       retired++;
-      const status = error.status ? ` (HTTP ${error.status})` : '';
-      log(`FAIL (MODEL RETIRED OR UNKNOWN: ${provider} does not serve "${model}"${status} — set ${spec.modelVar} to a model the provider serves, or update MODEL_PREFERENCES in scripts/smoke-llm.mjs)`);
-    } else if (thrown) {
-      log(`FAIL (${thrown})`);
+      const status = answer.error.status ? ` (HTTP ${answer.error.status})` : '';
+      log(`FAIL (MODEL RETIRED OR UNKNOWN: ${provider} does not serve "${model}"${status} — ${remedy})`);
     } else {
-      // callLLM already printed the underlying "[LLM] Error: ..." line.
-      log('FAIL (no completion returned — see [LLM] Error above)');
+      log(ordinaryFailureLine(answer));
     }
   }
 
