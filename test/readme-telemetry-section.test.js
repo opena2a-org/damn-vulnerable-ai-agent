@@ -76,3 +76,24 @@ test('README §Telemetry says whether each dispatched subcommand sends an event'
     );
   }
 });
+
+test('README §Telemetry says the Registry records the IP address of a request', () => {
+  const section = telemetrySection();
+  // The policy at opena2a.org/telemetry: an event has no IP field, and the
+  // Registry records the address each request came from. The README must not
+  // say the address is thrown away.
+  assert.ok(
+    !/discards? the IP|\bno IPs\b|IP (address )?is (discarded|not (stored|recorded|kept))/i.test(section),
+    'README §Telemetry should not say the IP address is discarded or not collected',
+  );
+  assert.match(section, /Events carry no IP field/, 'README §Telemetry should say events carry no IP field');
+  assert.match(
+    section,
+    /Registry records the IP address/,
+    'README §Telemetry should say the Registry records the IP address of each request',
+  );
+  assert.ok(
+    section.includes('https://opena2a.org/telemetry'),
+    'README §Telemetry should link the policy page',
+  );
+});
