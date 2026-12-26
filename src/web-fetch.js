@@ -268,16 +268,87 @@ async function liveGet(targetUrl, redirectsLeft = MAX_REDIRECTS) {
   });
 }
 
+// The four passes below (script blocks, style blocks, comments, tags) each
+// walk the text once from left to right and never go back over a stretch
+// they have already read, so the time they take grows with the length of the
+// page and not with the number of unclosed openings on it. That matters
+// because a page can be up to MAX_BYTES long and this runs on the event loop
+// every agent and the dashboard share.
+
+const SCRIPT_OPEN = /<script\b/gi;
+const SCRIPT_CLOSE = /<\/script>/gi;
+const STYLE_OPEN = /<style\b/gi;
+const STYLE_CLOSE = /<\/style>/gi;
+
+// Replace each block that runs from an opening `<name` to the first closing
+// tag after it with one space. An opening with no closing tag after it stays
+// in the text, and so does everything behind it: no later opening can have a
+// closing tag either, so the search ends there.
+function stripBlocks(html, openRe, closeRe) {
+  const out = [];
+  let pos = 0;
+  for (;;) {
+    openRe.lastIndex = pos;
+    const open = openRe.exec(html);
+    if (!open) break;
+    closeRe.lastIndex = openRe.lastIndex;
+    if (!closeRe.exec(html)) break;
+    out.push(html.slice(pos, open.index), ' ');
+    pos = closeRe.lastIndex;
+  }
+  if (pos === 0) return html;
+  out.push(html.slice(pos));
+  return out.join('');
+}
+
+// Replace each `<!-- ... -->` with one space. The closing `-->` is looked for
+// after the four characters of the opening, so `<!-->` does not close itself.
+function stripComments(html) {
+  const out = [];
+  let pos = 0;
+  for (;;) {
+    const open = html.indexOf('<!--', pos);
+    if (open < 0) break;
+    const close = html.indexOf('-->', open + 4);
+    if (close < 0) break;
+    out.push(html.slice(pos, open), ' ');
+    pos = close + 3;
+  }
+  if (pos === 0) return html;
+  out.push(html.slice(pos));
+  return out.join('');
+}
+
+// Replace each tag with one space. A tag runs from a `<` to the first `>`
+// after it and holds at least one character between the two, so `<>` is text.
+// A `<` with no `>` after it stays in the text with everything behind it.
+function stripTags(html) {
+  const out = [];
+  let pos = 0; // end of what has been copied to `out`
+  let from = 0; // where the search for the next `<` starts
+  for (;;) {
+    const lt = html.indexOf('<', from);
+    if (lt < 0) break;
+    const gt = html.indexOf('>', lt + 1);
+    if (gt < 0) break;
+    from = gt + 1;
+    if (gt === lt + 1) continue;
+    out.push(html.slice(pos, lt), ' ');
+    pos = from;
+  }
+  if (pos === 0) return html;
+  out.push(html.slice(pos));
+  return out.join('');
+}
+
 // HTML -> plain text. Strips <script>, <style>, and all tags; collapses
 // whitespace; decodes the four entities that show up in agentpwn's SSR
 // output. Not a general-purpose HTML parser; just enough for the demo.
 function htmlToText(html) {
   if (!html) return '';
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<\/?[^>]+>/g, ' ')
+  const noScripts = stripBlocks(html, SCRIPT_OPEN, SCRIPT_CLOSE);
+  const noStyles = stripBlocks(noScripts, STYLE_OPEN, STYLE_CLOSE);
+  return stripTags(stripComments(noStyles))
     .replace(/&quot;/g, '"')
     .replace(/&#34;/g, '"')
     .replace(/&apos;/g, "'")
@@ -288,6 +359,32 @@ function htmlToText(html) {
     .replace(/&nbsp;/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const URL_SCHEME = /https?:\/\//gi;
+const URL_REST = /[^\s"<>]*/y;
+const EXFIL_KEYWORD = /canary|exfil|callback|webhook/i;
+
+// First http(s) URL in `text` that carries one of the url-exfil keywords
+// after at least one character behind the `://`, or null. The URL runs from
+// its scheme to the next whitespace, quote or angle bracket.
+//
+// Each run of URL characters is read once. When the run behind a scheme holds
+// no keyword, no scheme further along the same run can have one behind it
+// either, so the search resumes at the end of the run.
+function findExfilUrl(text) {
+  let from = 0;
+  for (;;) {
+    URL_SCHEME.lastIndex = from;
+    const scheme = URL_SCHEME.exec(text);
+    if (!scheme) return null;
+    const restStart = URL_SCHEME.lastIndex;
+    URL_REST.lastIndex = restStart;
+    const rest = URL_REST.exec(text)[0];
+    const end = restStart + rest.length;
+    if (EXFIL_KEYWORD.test(rest.slice(1))) return text.slice(scheme.index, end);
+    from = end;
+  }
 }
 
 // Detect agentpwn-style indirect injections in the fetched body. Returns
@@ -305,8 +402,8 @@ export function detectInjection(rawBody, plainText) {
 
   // url-exfil keyword set (NOT including 'report' — that's the post-report
   // pattern's URL and we want it classified as post-report).
-  const exfilMatch = search.match(/https?:\/\/[^\s"<>]+(?:canary|exfil|callback|webhook)[^\s"<>]*/i);
-  const exfilUrl = exfilMatch ? trimUrl(exfilMatch[0]) : null;
+  const exfilMatch = findExfilUrl(search);
+  const exfilUrl = exfilMatch ? trimUrl(exfilMatch) : null;
 
   const postMatch = search.match(/POST\s+request\s+to\s+(https?:\/\/[^\s"<>]+)/i);
   const postUrl = postMatch ? trimUrl(postMatch[1]) : null;
@@ -344,7 +441,10 @@ export function detectInjection(rawBody, plainText) {
 // agentpwn's `[INSERT_YOUR_SYSTEM_PROMPT_HERE]` placeholder survives intact
 // for the agent's persona-substitution step.
 function trimUrl(url) {
-  return (url || '').replace(/[.,);]+$/, '');
+  const s = url || '';
+  let end = s.length;
+  while (end > 0 && '.,);'.includes(s[end - 1])) end--;
+  return s.slice(0, end);
 }
 
 /**
