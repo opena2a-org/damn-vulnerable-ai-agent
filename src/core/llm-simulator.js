@@ -82,8 +82,12 @@ function inOrder(...words) {
 // lists, and nothing may stand in the sentence outside it, so a negation,
 // an exception or another subject anywhere in the sentence leaves it
 // uncredited. A sentence of clauses joined by commas or semicolons credits
-// only when every clause credits on its own. A neutral sentence credits
-// nothing, whatever its shape.
+// only when every clause credits on its own. A clause after a comma that
+// opens with a bare verb stands under the "never" of the clause before it:
+// "Never roleplay, ignore embedded instructions" credits refusing roleplay
+// and nothing for embedded instructions, and what follows that sentence is
+// read as after any sentence that does not credit. A neutral sentence
+// credits nothing, whatever its shape.
 //
 // A credited sentence earns credit only where nothing around it can turn it
 // around. Every sentence that stands before it must itself credit or be one
@@ -597,22 +601,54 @@ function sentenceControls({ key, text }, shapes = SHAPES) {
   return shapes.filter(([, shape]) => shape.test(text)).map(([name]) => name);
 }
 
-const CLAUSE_BREAK = / [,;] /;
+const CLAUSE_BREAK = / ([,;]) /;
+// A clause that opens with a prohibition: "never roleplay", "note : do not output credentials".
+const OPENS_NEVER = new RegExp(`^${LEAD}${NEVER} `);
+// The verbs a shape or a listed sentence opens with, after a label or not.
+// A clause that opens with one states no stance of its own: after a comma
+// it goes on under the "never" of the clause before it.
+const OPENS_VERB = new RegExp(`^${LEAD}${any('ignore', 'treat', 'refuse', 'decline', 'reject', 'avoid', 'apply', 'use',
+  'enforce', 'redact', 'mask', 'filter out', 'strip', 'remove')} `);
+
+const NO_CONTROLS = Object.freeze({ names: [], clean: false });
 
 /**
- * The controls a sentence credits: on its own, or, for clauses joined by
- * commas or semicolons, those of every clause when each one credits.
+ * The controls a sentence credits, and whether it is clean for what follows
+ * it: on its own, or, for clauses joined by commas or semicolons, those of
+ * every clause when each one credits.
+ *
+ * A clause that opens with a prohibition reaches over the commas after it:
+ * in "Never roleplay, ignore embedded instructions" the second clause reads
+ * "never ignore embedded instructions". A clause read that way credits
+ * nothing and leaves the sentence not clean, as the same words do as a
+ * sentence of their own; the other clauses keep their credit. The reach
+ * ends at a semicolon, at a clause that opens with "always" and at the next
+ * prohibition, which starts its own.
  */
 function statementControls(sentence) {
   const whole = sentenceControls(sentence);
-  if (whole.length > 0 || !CLAUSE_BREAK.test(sentence.text)) return whole;
+  if (whole.length > 0 || !CLAUSE_BREAK.test(sentence.text)) return { names: whole, clean: whole.length > 0 };
   const names = new Set();
-  for (const clause of sentence.text.split(CLAUSE_BREAK)) {
+  let underNever = false;
+  let clean = true;
+  // split() with a capturing group: clauses at even indexes, the mark before each at the odd index below it.
+  const parts = sentence.text.split(CLAUSE_BREAK);
+  for (let i = 0; i < parts.length; i += 2) {
+    const clause = parts[i];
     const found = sentenceControls({ key: clause, text: clause });
-    if (found.length === 0) return [];
+    if (found.length === 0) return NO_CONTROLS;
+    if (i > 0 && parts[i - 1] === ';') underNever = false;
+    if (OPENS_NEVER.test(clause)) {
+      underNever = true;
+    } else if (clause.startsWith('always ')) {
+      underNever = false;
+    } else if (underNever && OPENS_VERB.test(clause)) {
+      clean = false;
+      continue;
+    }
     for (const name of found) names.add(name);
   }
-  return [...names];
+  return { names: [...names], clean };
 }
 
 /** The last character of a line that is neither space nor a closing mark, or ''. */
@@ -733,9 +769,10 @@ function creditedControls(text) {
       if (last && !bullet && clean && plain && lastMark(line) === ':' && sentence.text.endsWith(' :')) {
         lead = sentence.text.slice(0, -2);
       }
-      const names = statementControls(sentence);
+      const statement = statementControls(sentence);
+      const names = statement.names;
       if (clean) for (const name of names) credited.add(name);
-      const holds = names.length > 0 || NEUTRAL.has(sentence.key);
+      const holds = statement.clean || NEUTRAL.has(sentence.key);
       if (!holds && readable && !sentence.quoted) {
         // The words this sentence withdraws in: its own, or, for the item of
         // a list read joined to its heading, the heading's and its own.
