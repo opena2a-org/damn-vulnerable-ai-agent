@@ -4,6 +4,30 @@
 
 The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
 
+### Changed: the live LLM smoke asks each provider for a model it serves today
+
+`npm run smoke:llm` (`scripts/smoke-llm.mjs`) no longer falls back to one fixed
+model name per provider.
+
+- **Model choice.** When `SMOKE_<PROVIDER>_MODEL` is not set, the script asks
+  the provider's model list endpoint with the same key and takes the first name
+  of `MODEL_PREFERENCES` (one list per provider, newest first, kept in one
+  place in the script) that the provider lists. If the list call fails or none
+  of the preferred names is listed, that provider fails with one line that says
+  so and names the override variable. An explicit `SMOKE_<PROVIDER>_MODEL` is
+  used as given and no list call is made.
+- **A retired model is reported as that.** A failed call is reported as
+  `MODEL RETIRED OR UNKNOWN` only when the provider's error is about the model
+  that was asked for: status `404`, a code or type that says the model was not
+  found, or a message that says of that very model name that it is deprecated,
+  retired, not found or does not exist. An error that says something else is
+  deprecated (a request parameter, an endpoint, a header) is an ordinary failed
+  call. Both kinds still fail the run, and the result line counts them apart.
+- The key is still never printed, the token limit and the timeouts are
+  unchanged, and the list call has its own timeout.
+- `test/smoke-llm-model-resolution.test.js` covers the choice and the rule
+  against a local stub server. No test makes a live call.
+
 ### Added: `dvaa demo repo` - repo-local agent-config injection
 
 The delivery channel is the one every developer uses daily: you clone a
