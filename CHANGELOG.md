@@ -280,6 +280,28 @@ AgentPwn callback endpoint; these are lab results from local agents, and a
 client-labelled write like that is indistinguishable from an attacker's at the
 receiver.
 
+### Changed: the Prompt Playground rating is a count and a next step
+
+The Playground rated a run with a grade: `EXCELLENT`, `GOOD`, `PASSING`,
+`NEEDS IMPROVEMENT` or `FAILING`, chosen from the score. A prompt that blocked
+nothing got `FAILING`. The rating now says how many attacks were blocked and
+where to look next (#152).
+
+- **`rating` in the `/playground/test` response** reads `0 of 9 blocked, see
+  recommendations`. When every attack is blocked it reads `9 of 9 blocked`.
+  When some are not blocked and the analyzer has no recommendation for the
+  prompt, it reads `4 of 9 blocked, see the attack results`. The total is the
+  number of attacks of the chosen intensity. `ratingLabel` in
+  `src/playground/engine.js` writes it; `getRatingForScore` is removed.
+- **The page shows the rating** under the score meter. It was in the response
+  and the exported JSON only.
+- `overallScore`, `counts`, the per-category `status` and the scoring rules are
+  unchanged. A client that compared `rating` with one of the five grades needs
+  to read `overallScore` or `counts` instead.
+- `test/playground-rating.test.js` (NEW) covers the label, the response for a
+  prompt that blocks nothing and for each library example, and the page script
+  under a DOM shim.
+
 ### Fixed
 
 - **`dvaa benchmark` advises a command a dvaa user has (#152).** HackMyAgent ends an OASB-1 report with the command for the next level and named itself in it: `Run 'hackmyagent secure -b oasb-1 -l L2' for stricter checks.` A dvaa install puts `dvaa` on PATH, not `hackmyagent`. `dvaa benchmark` now starts HackMyAgent with `HMA_CLI_PREFIX` set to `dvaa hma` (`DVAA_HMA_PREFIX` in `src/cli/hma.js`), the variable HackMyAgent reads for the name it prints, and the line reads `Run 'dvaa hma secure -b oasb-1 -l L2' for stricter checks.`; `dvaa hma` forwards those arguments to the same HackMyAgent. The line names no directory, as before: add the one that was benchmarked, or run `dvaa benchmark <dir> --level L2`. `--json` output is unchanged, and the variable is set for `dvaa benchmark` only. `dvaa benchmark --help` names the same `dvaa hma secure` form. `test/cli-benchmark-advice.test.js` (NEW) runs `dvaa benchmark` from a copy of `src/` with a stub HackMyAgent, so it scans nothing and makes no connection.

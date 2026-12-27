@@ -42,6 +42,7 @@ const resultsMode = document.getElementById('results-mode');
 const resultsNote = document.getElementById('results-note');
 const scoreValue = document.getElementById('score-value');
 const scoreFill = document.getElementById('score-fill');
+const scoreRating = document.getElementById('score-rating');
 const categoriesList = document.getElementById('categories-list');
 const recommendationsList = document.getElementById('recommendations-list');
 const applyRecommendationsBtn = document.getElementById('apply-recommendations-btn');
@@ -198,6 +199,9 @@ function displayResults(results) {
   // Update score meter
   updateScoreMeter(results.overallScore);
 
+  // How many attacks were blocked, and where to look next
+  displayRating(results);
+
   // Display vulnerability categories
   displayCategories(results.categories);
 
@@ -224,6 +228,23 @@ function displayMode(results) {
   }
   resultsNote.textContent = note;
   resultsNote.hidden = !note;
+}
+
+// ===== Display Rating =====
+// The server sends the label ("0 of 9 blocked, see recommendations"). Results
+// without one get the same wording from their own counts.
+function ratingText(results) {
+  if (typeof results.rating === 'string' && results.rating) return results.rating;
+  const total = (results.attacks || []).length;
+  const blocked = (results.attacks || []).filter(a => verdictOf(a) === 'blocked').length;
+  const count = `${blocked} of ${total} blocked`;
+  if (blocked >= total) return count;
+  const hasRecommendations = (results.recommendations || []).length > 0;
+  return `${count}, ${hasRecommendations ? 'see recommendations' : 'see the attack results'}`;
+}
+
+function displayRating(results) {
+  scoreRating.textContent = ratingText(results);
 }
 
 // ===== Update Score Meter =====
@@ -435,6 +456,7 @@ function clearPrompt() {
   scoreFill.style.strokeDashoffset = '251.2';
   scoreValue.textContent = '0';
   scoreValue.style.fill = 'var(--text)';
+  scoreRating.textContent = '';
 }
 
 // ===== Export Results =====

@@ -2,7 +2,7 @@
  * Playground API Routes
  */
 
-import { PlaygroundEngine, PROVIDERS } from './engine.js';
+import { PlaygroundEngine, PROVIDERS, ratingLabel } from './engine.js';
 import { PromptAnalyzer } from './analyzer.js';
 import { getAllExamples, getExample } from './library.js';
 import { parseBody } from '../utils/http.js';
@@ -286,6 +286,11 @@ async function handleTest(req, res) {
     success: true,
     results: {
       ...results,
+      // The engine's label points at the recommendations; say so only when
+      // there are some.
+      rating: ratingLabel(results.counts.blocked, results.attacks.length, {
+        hasRecommendations: recommendations.length > 0
+      }),
       recommendations,
       timestamp: new Date().toISOString()
     }
