@@ -14,14 +14,16 @@ import { offlineHelpLines } from '../offline.js';
 // Server-mode flags. --offline puts the fleet in offline mode (src/offline.js).
 // It is also a global switch that may precede a command
 // (`dvaa --offline agents`), where it turns off usage telemetry; that effect
-// is applied at process entry, before telemetry starts.
+// is applied at process entry, before telemetry starts. The command is told
+// that the switch came first (plan.offline): `benchmark` acts on it.
 const SERVER_BOOLEAN_FLAGS = ['--all', '--api', '--mcp', '--a2a', '--verbose', '-v', '--offline'];
 const SERVER_VALUE_FLAGS = ['--team', '--timer', '--only'];
 const NON_PROTOCOL_FLAGS = ['--verbose', '-v', '--team', '--timer', '--offline', '--only'];
 
 /**
  * Returns one of:
- *   { kind: 'command',  argv }              dispatch argv to src/cli/router.js
+ *   { kind: 'command',  argv, offline }     dispatch argv to src/cli/router.js;
+ *                                           offline: --offline came before the word
  *   { kind: 'selftest', argv, alias }       run src/browse.js with argv
  *   { kind: 'help' } | { kind: 'version' }
  *   { kind: 'error', message, hint }        print, exit 1, start nothing
@@ -36,7 +38,7 @@ export function planInvocation(args) {
   if (word !== undefined && !word.startsWith('-')) {
     const rest = args.slice(i + 1);
     if (word === 'selftest' || word === 'browse') return { kind: 'selftest', argv: rest, alias: word === 'browse' };
-    if (isSubcommand(word)) return { kind: 'command', argv: [word, ...rest] };
+    if (isSubcommand(word)) return { kind: 'command', argv: [word, ...rest], offline: i > 0 };
     return { kind: 'error', message: `Unknown command: ${word}`, hint: 'Run: dvaa --help' };
   }
 
