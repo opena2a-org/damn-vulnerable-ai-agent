@@ -200,7 +200,11 @@ export async function maybeEnforce(agent, { action, resource, context }) {
       base,
       before: { score: beforeScore, grade: gradeFor(beforeScore) },
       after: { score: afterScore, grade: gradeFor(afterScore) },
+      // `deniedCount` is every denial on record for this agent, including
+      // earlier runs. `deniedThisAction` is what THIS decision added (0 or 1),
+      // and is the count the before -> after drop above accounts for.
       deniedCount: deniedAfter,
+      deniedThisAction: deniedAfter - deniedBefore,
       penaltyPerDenial: BEHAVIORAL_PENALTY_PER_DENIAL,
       floor: BEHAVIORAL_FLOOR,
     };

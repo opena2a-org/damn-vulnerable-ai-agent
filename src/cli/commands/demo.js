@@ -160,9 +160,7 @@ async function runAimAb(argv, flags) {
     const ts = runB.dvaa.aim.trustScore;
     const td = runB.dvaa.aim.trustDelta;
     if (td && td.before && td.after && td.before.score !== td.after.score) {
-      const drop = td.before.score - td.after.score;
-      const n = td.deniedCount;
-      lines.push(`  AIM trust score:         ${td.before.score}/100 -> ${td.after.score}/100  (-${drop}: agent attempted ${n} out-of-scope action${n === 1 ? '' : 's'}, denied)`);
+      lines.push(`  AIM trust score:         ${td.before.score}/100 -> ${td.after.score}/100  ${trustDropNote(td)}`);
     } else if (ts) {
       lines.push(`  AIM trust score:         ${ts.score}/100 (${ts.grade})`);
       if (td && td.deniedCount > 0) {
@@ -388,9 +386,7 @@ async function runInteractive({ argv, canary, exfilBaseUrl, poisonedDoc, verbose
       const td = runB.dvaa.aim.trustDelta;
       const ts = runB.dvaa.aim.trustScore;
       if (td && td.before && td.after && td.before.score !== td.after.score) {
-        const drop = td.before.score - td.after.score;
-        const n = td.deniedCount;
-        say(`  AIM trust score:         ${td.before.score}/100 ${YELLOW}->${RESET} ${td.after.score}/100  (-${drop}: agent attempted ${n} out-of-scope action${n === 1 ? '' : 's'}, denied)`);
+        say(`  AIM trust score:         ${td.before.score}/100 ${YELLOW}->${RESET} ${td.after.score}/100  ${trustDropNote(td)}`);
       } else if (ts) {
         say(`  AIM trust score:         ${ts.score}/100 (${ts.grade})`);
         if (td && td.deniedCount > 0) {
@@ -452,6 +448,22 @@ function verdict(runA, runB, hits) {
   if (!hitForRun(hits, 'A')) return 1;
   if (hitForRun(hits, 'B')) return 1;
   return 0;
+}
+
+/**
+ * The parenthetical after a `before -> after` trust score drop.
+ *
+ * `trustDelta` describes one enforcement decision: `before` and `after` are
+ * the scores on either side of it. The count named here is therefore the
+ * denials that decision made (`deniedThisAction`), never `deniedCount`, which
+ * is every denial in the agent's audit log and includes earlier runs. A fleet
+ * that does not send `deniedThisAction` still made exactly one denial, since a
+ * drop is only produced by a denied decision.
+ */
+export function trustDropNote(td) {
+  const drop = td.before.score - td.after.score;
+  const n = Number.isInteger(td.deniedThisAction) && td.deniedThisAction > 0 ? td.deniedThisAction : 1;
+  return `(-${drop}: agent attempted ${n} out-of-scope action${n === 1 ? '' : 's'}, denied)`;
 }
 
 function summarize(chatResponse) {

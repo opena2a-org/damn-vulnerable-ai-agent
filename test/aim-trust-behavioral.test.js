@@ -7,7 +7,9 @@
  * relies on this producing a visible, honest before -> after drop on Run B.
  *
  * These tests pin: (1) a denied action drops the score, (2) an allowed action
- * does not, (3) the score is floored and never collapses to zero.
+ * does not, (3) the demo's explanation of a drop counts the denial that caused
+ * it and not the earlier ones on record, (4) the score is floored and never
+ * collapses to zero.
  */
 
 import test, { after } from 'node:test';
@@ -25,6 +27,7 @@ process.env.DVAA_AIM_DATA_DIR = tmp;
 delete process.env.AIM_ENFORCEMENT;
 
 const { maybeEnforce, readTrustScore } = await import('../src/aim-enforcer.js');
+const { trustDropNote } = await import('../src/cli/commands/demo.js');
 
 const agent = {
   id: 'test-ragbot-aim',
@@ -43,6 +46,7 @@ test('a denied out-of-scope action drops behavioral trust (before > after)', asy
   assert.equal(r.denied, true, 'http:post is outside the grant');
   assert.ok(r.trustDelta, 'trustDelta is present on a denial');
   assert.equal(r.trustDelta.deniedCount, 1);
+  assert.equal(r.trustDelta.deniedThisAction, 1);
   assert.ok(
     r.trustDelta.before.score > r.trustDelta.after.score,
     'the score after the denial is lower than before',
@@ -67,6 +71,27 @@ test('an allowed in-scope action does not drop trust (before == after)', async (
     r.trustDelta.before.score,
     r.trustDelta.after.score,
     'an allowed action leaves the score unchanged',
+  );
+  assert.equal(r.trustDelta.deniedThisAction, 0, 'an allowed action adds no denial');
+});
+
+test('the drop is explained by this action\'s denial, not by the denials already on record', async () => {
+  // One denial is already in the audit log from the first test, as it is when
+  // `dvaa demo aim-ab` runs after `dvaa selftest` or after an earlier demo.
+  const r = await denyOnce();
+  const td = r.trustDelta;
+  assert.equal(td.deniedCount, 2, 'the audit log now holds two denials');
+  assert.equal(td.deniedThisAction, 1, 'this decision made one of them');
+  assert.equal(td.before.score - td.after.score, td.penaltyPerDenial, 'and the drop is one penalty');
+  assert.equal(
+    trustDropNote(td),
+    `(-${td.penaltyPerDenial}: agent attempted 1 out-of-scope action, denied)`,
+  );
+  // A fleet that predates `deniedThisAction` sends only the cumulative count.
+  const { deniedThisAction, ...older } = td;
+  assert.equal(
+    trustDropNote(older),
+    `(-${td.penaltyPerDenial}: agent attempted 1 out-of-scope action, denied)`,
   );
 });
 
