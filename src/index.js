@@ -34,6 +34,7 @@ import { webFetch } from './web-fetch.js';
 import { executeSubmitToIndex, wasSent } from './submit-to-index.js';
 import { recordAttackEntry, runWithAttribution, attributeResponse } from './attack-log-attribution.js';
 import { setOffline, runOffline, requestsOffline, refuseOutsideConnections, offlineStartupText } from './offline.js';
+import { OFFLINE_BANNER } from './telemetry/offline-banner.js';
 import { takesLegacyOverridePath, takesDeclaredTriggerPath, exfiltrationReply, registerDynamicTool, MAX_DYNAMIC_TOOLS } from './agent-success-paths.js';
 
 // Resolve our own version once at startup - used by --version and tele.init.
@@ -2361,9 +2362,12 @@ console.log(BIND_HOST === '127.0.0.1'
   ? 'Listening on 127.0.0.1: other machines cannot connect. Set DVAA_HOST=0.0.0.0 to expose DVAA to a network.\n'
   : `Listening on ${BIND_HOST} (DVAA_HOST): any machine that can reach this host can drive these exploitable agents.\n`);
 
-// Anonymous tier-1 telemetry - fire-and-forget, no PII. See `dvaa telemetry`.
-// --offline disables it above, with everything else the line below lists.
+// Tier-1 usage telemetry - fire-and-forget. Each event carries an install ID
+// that identifies the machine; no content is sent. See `dvaa telemetry`.
+// --offline disables it above, with everything else the list below names, so
+// no cloud service sits in the demo path.
 if (offline) console.log(`${offlineStartupText()}\n`);
+if (offline) console.log(`${OFFLINE_BANNER}\n`);
 tele.start();
 
 const allAgents = getAllAgents();
