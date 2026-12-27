@@ -22,6 +22,7 @@ test('the pattern flags a publish with no host address in the forms it covers', 
   // Built at run time so these lines do not trip the scan below.
   const p = '-p';
   const pub = `-${p}ublish`;
+  const bt = '`';
   const cases = [
     [`docker run ${p} 9000:9000 opena2a/dvaa`, '9000:9000'],
     [`Or: docker run ${p} 7001-7008:7001-7008 opena2a/dvaa`, '7001-7008:7001-7008'],
@@ -64,6 +65,27 @@ test('the pattern flags a publish with no host address in the forms it covers', 
     // A quote also opens after `=` inside a word (#148).
     [`docker run -e A="b;c" ${p} 9000 opena2a/dvaa`, '9000'],
     [`docker run --label=a='b|c' ${p} 9000 opena2a/dvaa`, '9000'],
+    // A separator inside an ANSI-C quoted value, after an escaped quote, or
+    // inside a backtick argument does not end the command (#148).
+    [`docker run -e $'a;b' ${p} 9000 opena2a/dvaa`, '9000'],
+    [`docker run -e A=$'a\\';b|c' ${p} 9000 opena2a/dvaa`, '9000'],
+    [`docker run -e $"a;b" ${p} 9000 opena2a/dvaa`, '9000'],
+    [`docker run -e "a\\"b;c" ${p} 9000 opena2a/dvaa`, '9000'],
+    [`docker run -e "a\\\\" -e "b;c" ${p} 9000 opena2a/dvaa`, '9000'],
+    [`docker run -e ${bt}a;b${bt} ${p} 9000 opena2a/dvaa`, '9000'],
+    [`docker run -e A=${bt}cat f | tr a b${bt} ${p} 9000 opena2a/dvaa`, '9000'],
+    [`docker run -e "A=${bt}a;b${bt}" ${p} 9000 opena2a/dvaa`, '9000'],
+    [`spawn("docker", ["run", "-e", "a\\"b;c", "${p}", "9000"])`, '9000'],
+    // Backticks around a whole command are an inline code span, not a quoted
+    // argument: a lone port inside is flagged, also after each form above.
+    [`Run ${bt}docker run ${p} 9000 opena2a/dvaa${bt} to start it.`, '9000'],
+    [`${bt}docker run ${p} 9000 opena2a/dvaa${bt}`, '9000'],
+    [`${bt}docker run -e $'a;b' ${p} 9000 opena2a/dvaa${bt}`, '9000'],
+    [`${bt}docker run -e "a\\"b;c" ${p} 9000 opena2a/dvaa${bt}`, '9000'],
+    [`${bt}docker run -e ${bt}a;b${bt} ${p} 9000 opena2a/dvaa${bt}`, '9000'],
+    [`Run ${bt}${bt}docker run -e ${bt}a;b${bt} ${p} 9000 opena2a/dvaa${bt}${bt} to start it.`, '9000'],
+    // A global-option value in ANSI-C quotes is taken whole.
+    [`docker --context $'my ctx' run ${p} 9000 opena2a/dvaa`, '9000'],
     // A quoted global-option value is taken whole; an option never takes
     // another option as its value.
     [`docker --context "remote" run ${p} 9000 opena2a/dvaa`, '9000'],
@@ -150,6 +172,27 @@ test('the pattern passes -p <number> options that are not a docker or podman run
     'docker exec compose run -p 3000',
     'docker exec app run -p 3000',
     'compose run -p 3000',
+    // With the ANSI-C, escaped-quote and backtick forms (#148), a separator
+    // outside the quoted argument, or after one that never closes, ends the
+    // command.
+    "docker run -e $'a;b' img; ssh -p 2222 user@host",
+    "docker run -e $'unclosed; ssh -p 2222 user@host",
+    "docker run -e $'a\\'; ssh -p 2222 user@host",
+    'docker run -e "a\\"b" img; ssh -p 2222 user@host',
+    'docker run -e "a\\"; ssh -p 2222 user@host',
+    'docker run -e "a\\\\"; ssh -p 2222 user@host',
+    'docker run -e `a;b` img; ssh -p 2222 user@host',
+    'docker run -e `unclosed; ssh -p 2222 user@host',
+    'docker run -e "a `b" img; ssh -p 2222 user@host',
+    // Backticks around a whole command are an inline code span: a separator
+    // between them, or after them, still ends the command.
+    '`docker run --rm img; ssh -p 2222 user@host`',
+    'Run `docker run --rm img; ssh -p 2222 user@host` there.',
+    'Run `docker run --rm img`; then ssh -p 2222 user@host',
+    'Run `docker run --rm img` | `nc -l -p 4444`',
+    '`docker run -e `a;b` img; ssh -p 2222 user@host`',
+    "`docker run -e $'a;b' img && ssh -p 2222 user@host`",
+    '``docker run --rm img; ssh -p 2222 user@host``',
   ];
   for (const line of lines) {
     assert.deepEqual(findHits(line), [], `flagged but is not a container publish: ${line}`);
@@ -184,6 +227,14 @@ test('the check stays fast on long adversarial lines', () => {
     // Many lone ports after one run.
     fill('docker run', ` ${p} 9000`, ''),
     fill('', `docker run -e "a;" ${p} 9000 `, ''),
+    // Quoted arguments that nest or never close (#148).
+    fill('docker run', ' `a', `; ssh ${p} 2222 host`),
+    fill('docker run', ' `a `b;c` d`', ` ${p} 9000`),
+    fill('docker run -e `a', ' "b `c;"', `; ssh ${p} 2222 host`),
+    fill('docker run', ` -e $'a\\';' -e "b\\";"`, ` ${p} 9000`),
+    fill('docker run -e "a', '\\"', `; ssh ${p} 2222 host`),
+    fill('docker run', " $'a\\'", `; ssh ${p} 2222 host`),
+    fill('docker run -e `a', ' ; |', ` ssh ${p} 2222 host`),
   ];
   for (const line of lines) {
     const t = performance.now();

@@ -16,10 +16,14 @@
  * before the subcommand (`docker --context remote run`), and only with
  * whitespace or `=` before it, because `-p <number>` is also an ordinary
  * option of ssh, nc, ps, mysql and dev servers. `&&`, `;` and `|` end the
- * command unless they sit inside a quoted argument after the subcommand. The
- * quoted script of `sh -c` or `bash -c` is the exception: a separator inside
- * it ends the command, because what follows is another command run inside the
- * container. A value that goes on with `-<digit>` is not a port: a date such
+ * command unless they sit inside a quoted argument after the subcommand. A
+ * quoted argument is `"…"` (a `\"` inside it does not close it), `'…'`, the
+ * ANSI-C form `$'…'`, or a backtick argument; the backticks of an inline code
+ * span around a whole command are not one, so a separator between them still
+ * ends the command. The quoted script of `sh -c` or `bash -c` is the
+ * exception: a separator inside it ends the command, because what follows is
+ * another command run inside the container.
+ * A value that goes on with `-<digit>` is not a port: a date such
  * as `2026-10-07`, and also a three-part value such as `9000-9001-9002`, which
  * is therefore not flagged. A value that names a host is allowed, including
  * an explicit `0.0.0.0:` or `[::]:` written on purpose (DOCKER_README.md
@@ -30,7 +34,11 @@
  * port held in a variable, a flag and its value on separate lines (a `\`
  * continuation or a multi-line argv array), bash arrays (`("-p" "9000:9000")`),
  * compose `ports:` entries, and a container port alone after `docker-compose
- * run`. Still flagged although it is not a publish: a lone `-p <number>` of a
+ * run`. Also not covered, for a container port alone: a `;`, `|` or `&&`
+ * inside `$(…)`, inside a quoted argument of a command that is itself inside a
+ * quoted string (`"docker run -e \"a;b\" …"`), or after a `\'` in a `'…'`
+ * value, which the shell does not read as an escape.
+ * Still flagged although it is not a publish: a lone `-p <number>` of a
  * command run inside the container on a `docker run` or `docker compose run`
  * line, when no separator inside an `sh -c` or `bash -c` script comes before
  * it (`docker run busybox nc -l -p <port>`, `docker compose run app nc -l -p
@@ -45,6 +53,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { tokenize } from './port-publish-words.mjs';
 
 const SKIP_NAMES = new Set([
   'node_modules', '.git', '.worktrees', '.dvaa', '.dvaa-aim',
@@ -87,21 +96,24 @@ export function walk(root, dir = root, out = []) {
 // `docker create`, `docker compose run` (or podman's), so it counts only when
 // such a command precedes the flag on the line in the same command, and only
 // with whitespace or `=` before the value (`-p1234` is mysql's password form).
-// The line is split once into words and separators and walked with a small
-// state machine, so the check is linear in the line length:
+// The line is split once into words and separators (by `tokenize` of
+// port-publish-words.mjs, which says what a quoted argument is) and walked with
+// a small state machine, so the check is linear in the line length:
 // - Words split on whitespace, `,`, `[`, `]`, `(` and `)`, so the argv-array
 //   form (`"docker", ["run", "-p", "<port>"]`) reads like the shell form. Quote
 //   characters are ignored when a word is compared.
 // - `&&`, `;` and `|` end the command, except inside a quoted argument that
-//   opens after the subcommand (`docker run -e "A=b;c"`). A quote opens only at
-//   the start of a word, so the apostrophe in `won't` is not a quote.
+//   opens after the subcommand and closes on the line (`docker run -e
+//   "A=b;c"`). The backticks of an inline code span around a whole command
+//   open before the subcommand, so a separator between them still ends the
+//   command.
 // - The quoted word after `sh -c` or `bash -c` (also `/bin/sh -c`) on a run
 //   line is a script, so a separator inside it ends the command like one
 //   outside quotes: the words after it belong to another command.
 // - Between `docker` or `podman` and the subcommand, a word starting with `-`
 //   is a global option. Without `=`, it takes the next word as its value unless
-//   that word starts with `-` or is the subcommand; a quoted value is taken
-//   whole (`docker compose -f "a b.yml" run`).
+//   that word starts with `-` or is the subcommand; a value in `"`, `'` or
+//   `$'` quotes is taken whole (`docker compose -f "a b.yml" run`).
 const IDLE = 0;
 const CMD = 1;
 const SUB = 2;
@@ -109,49 +121,8 @@ const RUN = 3;
 const CMD_WORD = /(?:^|\W)(?:docker|podman)\W*$/i;
 const RUN_WORD = /^[^\w-]*(?:run|create)(?!\w)/i;
 const SUB_WORD = /^[^\w-]*(?:compose|container)(?!\w)/i;
-const WORD_BREAK = /[\s,[\]()]/;
-const QUOTE_OPENS_AFTER = /[\s,[\]()=;|&]/;
 const SHELL_WORD = /(?:^|\/)(?:ba)?sh$/;
 const ATTACHED = /^(?:-p|--publish)["'`]?\d/;
-
-function tokenize(line) {
-  const tokens = [];
-  const noClose = new Set();
-  let span = null;
-  let wordStart = -1;
-  let wordQuoteEnd = -1;
-  const flush = (end) => {
-    if (wordStart < 0) return;
-    const text = line.slice(wordStart, end).replace(/["'`]/g, '');
-    tokens.push({ sep: false, start: wordStart, end, text, quoteEnd: wordQuoteEnd });
-    wordStart = -1;
-    wordQuoteEnd = -1;
-  };
-  for (let i = 0; i < line.length; i++) {
-    if (span && i >= span.end) span = null;
-    const c = line[i];
-    let opened = -1;
-    if (!span && (c === '"' || c === "'") && !noClose.has(c)
-        && (i === 0 || QUOTE_OPENS_AFTER.test(line[i - 1]))) {
-      const close = line.indexOf(c, i + 1);
-      if (close < 0) noClose.add(c);
-      else { span = { start: i, end: close + 1 }; opened = span.end; }
-    }
-    const pair = c === '&' && line[i + 1] === '&';
-    if (WORD_BREAK.test(c)) {
-      flush(i);
-    } else if (c === ';' || c === '|' || pair) {
-      flush(i);
-      tokens.push({ sep: true, start: i, end: i + (pair ? 2 : 1), spanStart: span ? span.start : -1 });
-      if (pair) i++;
-    } else if (wordStart < 0) {
-      wordStart = i;
-      wordQuoteEnd = opened;
-    }
-  }
-  flush(line.length);
-  return tokens;
-}
 
 // For each token, whether a docker or podman run subcommand precedes it in the
 // same command.
