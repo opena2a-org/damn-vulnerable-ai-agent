@@ -17,7 +17,22 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  # The test suite on the tagged commit. The publishing job needs this one, so
+  # nothing is published unless it passes.
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
   release:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -27,8 +42,9 @@ jobs:
           cache: npm
           registry-url: https://registry.npmjs.org
 
-      # Package has no build or test scripts (ships as pure JS + Docker).
-      # We install dependencies so the lockfile is validated, then publish.
+      # Package has no build script (ships as pure JS + Docker); its tests ran
+      # in the test job. We install dependencies so the lockfile is validated,
+      # then publish.
       - run: npm ci
 
       - name: Publish to npm with provenance
