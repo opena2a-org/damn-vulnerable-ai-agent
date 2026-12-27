@@ -198,7 +198,7 @@ test('planted fault: parts that are missing, moved or added, and a last step wit
   };
   const page = list => `${list.join('\n\n')}\n\n## First section\n`;
   assert.deepEqual(partsOf(page(blocks)), ORDER);
-  for (const start of ['DVAA is', '```bash', '1. ', '**Next:**', '> DVAA', '![DVAA']) {
+  for (const start of ['DVAA is', '```bash', '1. ', '**Next:**', '> DVAA', '![A terminal recording']) {
     const i = at(start);
     const rest = blocks.toSpliced(i, 1);
     if (start !== '1. ') assert.notDeepEqual(partsOf(page(rest)), ORDER, `without ${start}`);
