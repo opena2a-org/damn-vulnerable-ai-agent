@@ -55,7 +55,7 @@ export async function dispatch(argv) {
   const trackable = name !== 'telemetry';
   const startedAt = trackable ? Date.now() : 0;
   // A subcommand that throws reports no event: the error propagates from here
-  // and ends the process, so nothing below runs. README §Telemetry says so.
+  // and ends the process, so nothing below runs. docs/telemetry.md says so.
   const exitCode = await cmd.run(rest);
   if (trackable) {
     void tele.track(name, {

@@ -7,7 +7,7 @@ import { configureLLM, disableLLM } from '../api.js';
 
 // What the code does today: src/index.js (tele.init, --offline),
 // src/telemetry/actions.js (dashboard actions), src/llm/provider.js (BYOK),
-// src/web-fetch.js, src/aim-cloud-reporter.js, README "Telemetry".
+// src/web-fetch.js, src/aim-cloud-reporter.js, docs/telemetry.md.
 const PRIVACY_FACTS = [
   'Usage telemetry is on by default. DVAA sends the OpenA2A Registry the tool name and version, '
     + 'the command or dashboard action name (for example lab-chat or lab-scan), success and duration for CLI commands, '

@@ -13,7 +13,7 @@
  * - Each pair also gets the bundled harmless cases. One the protected agent
  *   refuses, or answers differently from its twin, is wrongly stopped.
  * - `rates` holds the default selftest roster over the selftest payloads: the
- *   README's rates table.
+ *   rates table of docs/selftest.md.
  * - No model, and no connection beyond this run's own listeners on 127.0.0.1:
  *   every other destination is refused before a packet leaves.
  * - The record holds no time, port or path, so two runs write the same bytes.

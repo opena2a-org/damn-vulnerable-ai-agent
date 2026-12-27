@@ -1,7 +1,7 @@
 /**
  * A subcommand that throws reports no telemetry event: none is sent, and none
  * is built, so OPENA2A_TELEMETRY_DEBUG=print does not show one that never
- * leaves the process. README §Telemetry states this.
+ * leaves the process. docs/telemetry.md states this.
  *
  * Spawns the real CLI with OPENA2A_TELEMETRY_URL pointed at a local mock and
  * the telemetry config in a temporary directory, so no real endpoint is

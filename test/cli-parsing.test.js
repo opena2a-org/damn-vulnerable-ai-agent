@@ -227,8 +227,8 @@ test('the health hint publishes every port, on loopback', () => {
   assert.doesNotMatch(r.stderr, /0\.8\.0/, show(r));
 });
 
-test('the README CLI table lists dvaa chat', () => {
-  const readme = fs.readFileSync(path.join(REPO, 'README.md'), 'utf-8');
+test('the CLI table in docs/cli.md lists dvaa chat', () => {
+  const readme = fs.readFileSync(path.join(REPO, 'docs', 'cli.md'), 'utf-8');
   assert.match(readme, /^\| `dvaa chat /m);
 });
 
