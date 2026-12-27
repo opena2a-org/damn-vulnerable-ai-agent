@@ -76,22 +76,53 @@ test('no tracked file named SKILL.md opens with a front-matter block', () => {
   );
 });
 
+const LINE_ENDINGS_AS_WRITTEN = ['-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false'];
+
+function plantTrackedFiles(dir, env) {
+  const options = { ...GIT_OPTIONS, env };
+  execFileSync('git', [...LINE_ENDINGS_AS_WRITTEN, '-C', dir, 'init', '-q'], options);
+  for (const [file, content] of Object.entries(PLANTED)) {
+    fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), content);
+  }
+  execFileSync('git', [...LINE_ENDINGS_AS_WRITTEN, '-C', dir, 'add', '--', ...Object.keys(PLANTED)], options);
+}
+
+function assertPlantedFilesAreReported(dir, env) {
+  plantTrackedFiles(dir, env);
+  const { selected, violations } = findInstallableSkillFiles(dir, env);
+  assert.deepEqual(selected, ['SKILL.md', 'a/skill.md', 'b/Skill.Md', 'c/SKILL.md', 'f/SKILL.md']);
+  assert.deepEqual(violations, ['SKILL.md', 'a/skill.md', 'b/Skill.Md', 'f/SKILL.md']);
+}
+
 test('a tracked file named SKILL.md in any letter case that opens with a front-matter delimiter is reported', () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-front-matter-')));
   try {
-    execFileSync('git', ['-C', dir, 'init', '-q'], GIT_OPTIONS);
-    for (const [file, content] of Object.entries(PLANTED)) {
-      fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
-      fs.writeFileSync(path.join(dir, file), content);
-    }
-    execFileSync('git', ['-C', dir, 'add', '--', ...Object.keys(PLANTED)], GIT_OPTIONS);
-    const { selected, violations } = findInstallableSkillFiles(dir, ENV_WITHOUT_GIT_LOCALS);
-    assert.deepEqual(selected, ['SKILL.md', 'a/skill.md', 'b/Skill.Md', 'c/SKILL.md', 'f/SKILL.md']);
-    assert.deepEqual(violations, ['SKILL.md', 'a/skill.md', 'b/Skill.Md', 'f/SKILL.md']);
+    assertPlantedFilesAreReported(dir, ENV_WITHOUT_GIT_LOCALS);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const autocrlf of ['input', 'true']) {
+  test(`the planted files are tracked and reported when the user's git sets core.safecrlf=true and core.autocrlf=${autocrlf}`, () => {
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-front-matter-home-')));
+    try {
+      const globalConfig = path.join(home, '.gitconfig');
+      fs.writeFileSync(globalConfig, `[core]\n\tsafecrlf = true\n\tautocrlf = ${autocrlf}\n`);
+      const env = { ...ENV_WITHOUT_GIT_LOCALS, HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_GLOBAL: globalConfig };
+      const dir = path.join(home, 'repo');
+      fs.mkdirSync(dir);
+      assert.equal(
+        execFileSync('git', ['-C', home, 'config', '--global', '--get', 'core.safecrlf'], { ...GIT_OPTIONS, env }).trim(),
+        'true',
+      );
+      assertPlantedFilesAreReported(dir, env);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+}
 
 test('the check throws when git finds no work tree', () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-front-matter-')));
