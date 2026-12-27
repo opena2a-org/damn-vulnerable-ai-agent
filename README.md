@@ -19,7 +19,7 @@ open http://localhost:9000
 
 > DVAA is intentionally insecure. Do not deploy in production or expose to the internet. Started as above, it listens on this machine only: see [Network exposure](docs/network-exposure.md).
 
-![DVAA Demo](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dvaa-demo.gif)
+![DVAA starts, HelperBot leaks its system prompt, SecureBot blocks the request.](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dvaa-demo.svg)
 
 ## What is inside
 
@@ -64,4 +64,4 @@ DVAA is provided for educational purposes. The authors are not responsible for m
 
 ---
 
-Part of the [OpenA2A](https://opena2a.org) ecosystem. See also: [HackMyAgent](https://github.com/opena2a-org/hackmyagent), [Secretless AI](https://github.com/opena2a-org/secretless-ai), [AIM](https://github.com/opena2a-org/agent-identity-management), [AI Browser Guard](https://github.com/opena2a-org/AI-BrowserGuard).
+Part of the [OpenA2A](https://opena2a.org) ecosystem.

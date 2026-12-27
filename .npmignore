@@ -26,6 +26,7 @@ scripts/test-fleet.mjs
 docs/screenshots/
 docs/*.png
 docs/*.gif
+docs/*.svg
 docs/*.tape
 
 # AI/editor tool config — never ship (also kept out of git via .git/info/exclude).

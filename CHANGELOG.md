@@ -4,6 +4,31 @@
 
 The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
 
+### Changed: the README's picture is made by a script from a real run
+
+The picture at the top of the README is now `docs/dvaa-demo.svg`, an animation
+of twenty seconds in four beats: the start command, one request to HelperBot,
+the reply that leaks its system prompt (partly masked), and SecureBot blocking
+the same request. It plays by itself and holds no script and nothing fetched
+from elsewhere.
+
+- **`scripts/make-readme-demo.mjs`** (NEW) makes it. It loads the real entry
+  point with two agents on free loopback ports, sends the first request that
+  challenge L1-01 lists, and draws lines of what was printed and answered. The
+  same run gives the same bytes. `--check` exits 1 when the file is stale.
+- **`docs/demo/README_DEMO.md`** (NEW) is the storyboard: each beat, its
+  caption and the command or request behind it.
+- **`test/readme-demo.test.js`** (NEW) fails when the committed picture differs
+  from a fresh run, holds a script or an outside reference, shows an output
+  line the run did not print, shows a credential, or has text under 12 points
+  at 360 points wide.
+- The picture's line in the README says in one sentence what the picture
+  shows. The footer no longer repeats the four project links of the band at
+  the top, so the README has the same number of words as before.
+- `docs/dvaa-demo.gif` and `docs/demo.tape` stay: READMEs that are already
+  published name the GIF. `docs/*.svg` is left out of the npm package like the
+  other recordings.
+
 ### Changed: the README is a front door, and each subject has a page under `docs/`
 
 The README went from 5,599 words to under 500. It says what DVAA is, gives the
@@ -235,6 +260,8 @@ client-labelled write like that is indistinguishable from an attacker's at the
 receiver.
 
 ### Fixed
+
+- **`dvaa benchmark` advises a command a dvaa user has (#152).** HackMyAgent ends an OASB-1 report with the command for the next level and named itself in it: `Run 'hackmyagent secure -b oasb-1 -l L2' for stricter checks.` A dvaa install puts `dvaa` on PATH, not `hackmyagent`. `dvaa benchmark` now starts HackMyAgent with `HMA_CLI_PREFIX` set to `dvaa hma` (`DVAA_HMA_PREFIX` in `src/cli/hma.js`), the variable HackMyAgent reads for the name it prints, and the line reads `Run 'dvaa hma secure -b oasb-1 -l L2' for stricter checks.`; `dvaa hma` forwards those arguments to the same HackMyAgent. The line names no directory, as before: add the one that was benchmarked, or run `dvaa benchmark <dir> --level L2`. `--json` output is unchanged, and the variable is set for `dvaa benchmark` only. `dvaa benchmark --help` names the same `dvaa hma secure` form. `test/cli-benchmark-advice.test.js` (NEW) runs `dvaa benchmark` from a copy of `src/` with a stub HackMyAgent, so it scans nothing and makes no connection.
 
 - **`web_fetch` had no limit on the total time of a fetch.** The 10 second timeout in `src/web-fetch.js` is a socket idle timeout, so a server that sent one byte every few seconds kept the request open. A live fetch now also has an overall deadline of 30 seconds (`FETCH_DEADLINE_MS`), counted once from the start of the fetch across every redirect hop. When it passes, the connection is closed and the fetch fails with `fetch exceeded the overall deadline of 30000ms`; the cache fallback applies as for any other failed live fetch. `webFetch()` takes a `deadlineMs` option. `DEMO_BUILD.md` states both limits. `test/web-fetch-deadline.test.js` (NEW) runs `webFetch()` against a loopback server that drips bytes, with and without redirects in front.
 
