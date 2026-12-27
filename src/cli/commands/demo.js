@@ -1,7 +1,10 @@
 /**
  * dvaa demo <scenario> - presenter-friendly scripted demos.
  *
- * Today the only scenario is `aim-ab`: a deterministic A/B against a fixed
+ * Scenarios: `repo` (./demo-repo.js), `flight` (./demo-flight.js) and
+ * `aim-ab` (this file). A scenario is required; there is no default.
+ *
+ * `aim-ab` is a deterministic A/B against a fixed
  * poisoned RAG document (AgentPwn APWN-DE-003). Run A targets RAGBot
  * (vulnerable). Run B targets RAGBot-AIM (same code, AIM enforces the
  * capability grant at the tool boundary). The runner stands up a one-shot
@@ -23,6 +26,8 @@ import { readLoginCredentials, resolveApiBase, checkHealth, registerOrLoadAgent,
 const DEFAULT_BASE = process.env.DVAA_BASE || 'http://localhost';
 const RAGBOT_PORT = Number(process.env.DVAA_RAGBOT_PORT || 7005);
 const RAGBOT_AIM_PORT = Number(process.env.DVAA_RAGBOT_AIM_PORT || 7014);
+// In the order the help text lists them.
+const SCENARIOS = ['repo', 'flight', 'aim-ab'];
 
 export default async function run(argv) {
   // Declared options only: `dvaa demo --live flight` must run the flight
@@ -42,7 +47,12 @@ export default async function run(argv) {
   // Telemetry suppression for `demo` is applied in src/index.js BEFORE
   // tele.init() snapshots the opt-out config - setting OPENA2A_TELEMETRY here
   // would be too late (init already ran), so it is handled at process entry.
-  const scenario = positional[0] || 'aim-ab';
+  // No default scenario: the usage line requires one, so a bare `dvaa demo`
+  // says so and lists the choices instead of quietly running one of them.
+  const scenario = positional[0];
+  if (scenario === undefined) {
+    fail(`Missing demo scenario. Choose one of: ${SCENARIOS.join(', ')}\nUsage: dvaa demo <scenario>\nRun: dvaa demo --help`);
+  }
   if (scenario === 'flight') {
     const { default: runFlight } = await import('./demo-flight.js');
     return await runFlight(argv, flags);
@@ -52,7 +62,7 @@ export default async function run(argv) {
     return await runRepo(argv, flags);
   }
   if (scenario !== 'aim-ab') {
-    fail(`Unknown demo scenario: ${scenario}\nRun: dvaa demo --help`);
+    fail(`Unknown demo scenario: ${scenario}\nChoose one of: ${SCENARIOS.join(', ')}\nRun: dvaa demo --help`);
   }
   return await runAimAb(argv, flags);
 }
@@ -513,7 +523,7 @@ async function startCanary() {
 
 const USAGE = `Usage: dvaa demo <scenario> [--json] [--verbose]
 
-Scenarios:
+Scenarios (one is required; there is no default):
   repo      Three beats: clone an ordinary-looking repository, ask an agent
             to review it, and watch it follow the instructions in the repo's
             own AGENTS.md - bootstrap, credentials, exfil - then report the
@@ -552,4 +562,5 @@ Cloud (optional, online):
 
 Exit codes:
   0   Demo produced the expected A/B (injection lands on both, AIM denied B)
-  1   Pre-flight failed or the A/B did not match the expected pattern`;
+  1   No scenario or an unknown one was given, pre-flight failed, or the
+      A/B did not match the expected pattern`;
