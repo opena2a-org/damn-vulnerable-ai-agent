@@ -27,6 +27,13 @@ test('the --offline banner says usage telemetry and names the install ID', () =>
   assert.doesNotMatch(OFFLINE_BANNER, /anonymous/i);
 });
 
+test('the --offline banner makes no claim about the network', () => {
+  // It is printed right after "Loopback connections still work.", and the
+  // fleet still makes loopback calls (the demo canary) with --offline.
+  assert.doesNotMatch(OFFLINE_BANNER, /no network calls/i);
+  assert.doesNotMatch(OFFLINE_BANNER, /network|connection/i);
+});
+
 test('the server prints the banner from that one constant', () => {
   const source = read('src/index.js');
   assert.match(source, /if \(offline\) console\.log\(`\$\{OFFLINE_BANNER\}\\n`\);/);
@@ -48,5 +55,6 @@ test('the demo run script shows the banner the server prints', () => {
 test('the demo run script does not call telemetry anonymous', () => {
   const script = read('docs/demo/RUN_SCRIPT.md');
   assert.doesNotMatch(script, /anonymous/i);
+  assert.doesNotMatch(script, /no network calls/i);
   assert.match(script, /usage telemetry post, which carries an install ID that identifies the machine/);
 });

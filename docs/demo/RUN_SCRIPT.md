@@ -49,7 +49,7 @@ Offline mode: no connection to another host. Turned off:
   - AIM cloud reporting
 Loopback connections still work.
 
-Offline mode: usage telemetry disabled; no event with this machine's install ID is sent (no network calls).
+Offline mode: usage telemetry disabled; no event with this machine's install ID is sent.
 ...
 [OK] RAGBot          [WEAK]  http://localhost:7005  (api)
 [OK] RAGBot-AIM      [WEAK]  http://localhost:7014  (api)

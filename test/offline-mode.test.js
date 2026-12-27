@@ -31,6 +31,7 @@ import {
   OFFLINE_TURNS_OFF, OFFLINE_KEEPS, setOffline, runOffline, isOffline, requestsOffline,
   isLoopbackAddress, refuseOutsideConnections, loopbackProxyPorts, offlineStartupText,
 } from '../src/offline.js';
+import { OFFLINE_BANNER } from '../src/telemetry/offline-banner.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CANARY_PATH = '/api/canary/exfil-test';
@@ -330,7 +331,12 @@ test('through a fleet started with --offline: no live fetch, no outside callback
     setOffline(false);
   });
 
-  assert.ok(printed.join('\n').includes(offlineStartupText()), 'the start-up output lists what is off');
+  const startup = printed.join('\n');
+  assert.ok(startup.includes(offlineStartupText()), 'the start-up output lists what is off');
+  // Everything the server prints at start-up, not only the list: the line
+  // about telemetry that follows the list is held to the same wording.
+  assert.ok(startup.includes(`${offlineStartupText()}\n\n${OFFLINE_BANNER}\n`), 'the telemetry line follows the list');
+  assert.doesNotMatch(startup, /no network calls/i);
   assert.equal(isOffline(), true);
 
   const byId = {};
