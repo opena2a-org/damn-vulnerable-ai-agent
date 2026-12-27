@@ -20,6 +20,9 @@ test/
 test-support/
 test-playground-api.sh
 scripts/test-fleet.mjs
+# Captures docs/dvaa-terminal.cast from a run in the checkout; it loads a
+# helper from test-support/.
+scripts/record-terminal-session.mjs
 
 # Screenshots, demo recordings and the tapes that produce them. The README
 # links to them by absolute URL, so they are not read from the tarball.
@@ -27,6 +30,7 @@ docs/screenshots/
 docs/*.png
 docs/*.gif
 docs/*.tape
+docs/*.cast
 
 # AI/editor tool config — never ship (also kept out of git via .git/info/exclude).
 .claude/
