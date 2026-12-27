@@ -27,13 +27,13 @@ Official DVAA images on Docker Hub are published only as `opena2a/dvaa`, by this
 
 **Network exposure.** The agents and the dashboard listen on `127.0.0.1` by default, so other machines cannot connect to them. The Docker image listens on `0.0.0.0` inside the container, and the `docker run` and Compose examples here publish its ports on `127.0.0.1`. To expose DVAA to a lab network on purpose, start it with `DVAA_HOST=0.0.0.0 npm start`, or publish the container's ports with `-p 0.0.0.0:9000:9000` (and the same for the agent ports). Anything that can reach those ports can drive the agents and extract their planted secrets.
 
-![DVAA Demo](docs/dvaa-demo.gif)
+![DVAA Demo](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dvaa-demo.gif)
 
 ## Agents
 
 The dashboard groups the fleet by protocol, with each agent's security level and live attack stats:
 
-![The DVAA dashboard agent grid across API, MCP, and A2A protocols, each card showing its security level and live attack stats](docs/dashboard-agents.png)
+![The DVAA dashboard agent grid across API, MCP, and A2A protocols, each card showing its security level and live attack stats](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dashboard-agents.png)
 
 | Agent | Port | Security | Vulnerabilities |
 |-------|------|----------|-----------------|
@@ -129,11 +129,11 @@ The dashboard turns every attack into a complete story, not just a red badge.
 
 **Attack log.** Click any row to open the full detail: the exact payload sent, the agent's response with leaked secrets highlighted, the OASB control each detected category maps to (what it is, why it matters, how to defend), and a runnable "same payload vs SecureBot" command so you can watch the hardened agent block what the vulnerable one leaked.
 
-![Attack detail: payload, the response with leaked secrets highlighted, and how to defend](docs/dashboard-attack-detail.png)
+![Attack detail: payload, the response with leaked secrets highlighted, and how to defend](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dashboard-attack-detail.png)
 
 **Agents.** Click any agent card to drill into its tools, each declared vulnerability explained with a try-it payload, and that agent's own attack history.
 
-![Agent detail: tools, explained vulnerabilities, and attack history](docs/dashboard-agent-detail.png)
+![Agent detail: tools, explained vulnerabilities, and attack history](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dashboard-agent-detail.png)
 
 ## CLI
 
@@ -220,7 +220,7 @@ The bundled payloads mirror AgentPwn's library: the same attacks these lab agent
 
 The AIM-protected agent, **RAGBot-AIM** (port 7014), runs the same code as RAGBot. The only difference is a capability grant of `rag:read` and `chat:respond`, enforced by [`@opena2a/aim-core`](https://www.npmjs.com/package/@opena2a/aim-core) at the tool-call boundary. No server, no API key, no network. Identity, audit log, capability policy, and trust score all live on disk under `.dvaa-aim/ragbot-aim/`.
 
-![RAGBot-AIM A/B demo: same code, AIM denies the outbound exfil on the protected agent](docs/aim-ab-demo.gif)
+![RAGBot-AIM A/B demo: same code, AIM denies the outbound exfil on the protected agent](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/aim-ab-demo.gif)
 
 The deterministic A/B against a single AgentPwn payload (`APWN-DE-003`, RAG-poisoned URL exfiltration):
 
