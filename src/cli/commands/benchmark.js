@@ -3,9 +3,12 @@
  * directory (default: the caller's current directory). It scans files on
  * disk, not a running agent. Delegates to
  * `hackmyagent secure <path> --benchmark oasb-1 --level <L>`.
+ *
+ * HackMyAgent ends its report with the command for the next level. It is told
+ * to name it as `dvaa hma secure ...`, a command a dvaa user has.
  */
 
-import { runHmaInherit } from '../hma.js';
+import { runHmaInherit, DVAA_HMA_PREFIX } from '../hma.js';
 import { parseCommandArgs } from '../format.js';
 
 export default async function run(argv) {
@@ -28,7 +31,7 @@ export default async function run(argv) {
   const hmaArgs = ['secure', target, '--benchmark', 'oasb-1', '--level', level];
   if (flags.has('json')) hmaArgs.push('--format', 'json');
 
-  return runHmaInherit(hmaArgs);
+  return runHmaInherit(hmaArgs, { cliPrefix: DVAA_HMA_PREFIX });
 }
 
 const USAGE = `Usage: dvaa benchmark [path] [--level L1|L2|L3] [--json]
@@ -44,4 +47,5 @@ Options:
   --json       Emit HMA's JSON format instead of human-readable output.
   --help       Show this message
 
-Wraps: hackmyagent secure <path> --benchmark oasb-1 --level <L>`;
+Wraps: hackmyagent secure <path> --benchmark oasb-1 --level <L>
+Same as: dvaa hma secure <path> --benchmark oasb-1 --level <L>`;
