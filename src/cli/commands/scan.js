@@ -44,11 +44,11 @@ export default async function run(argv) {
   }
   const checksPath = path.join(scenarioDir, 'expected-checks.json');
   if (!fs.existsSync(checksPath)) {
-    fail(`Scenario ${name} has no expected-checks.json (view-only scenario). Nothing to verify.`);
+    return nothingToVerify(name, `Scenario ${name} has no expected-checks.json (view-only scenario). Nothing to verify.`, argv);
   }
   const expected = JSON.parse(fs.readFileSync(checksPath, 'utf-8'));
   if (!Array.isArray(expected) || expected.length === 0) {
-    fail(`Scenario ${name} has an empty expected-checks.json. Nothing to verify.`);
+    return nothingToVerify(name, `Scenario ${name} has an empty expected-checks.json. Nothing to verify.`, argv);
   }
 
   try {
@@ -63,6 +63,18 @@ export default async function run(argv) {
   } catch (err) {
     fail(`Scan failed: ${err.message}`);
   }
+}
+
+// A view-only scenario has no checks to diff against, so nothing is scanned.
+// Exit 1 in both modes: the message on stderr, or with --json one JSON
+// document on stdout and nothing on stderr.
+function nothingToVerify(name, message, argv) {
+  if (isJsonMode(argv)) {
+    emit({ name, scannable: false, expected: [], error: message }, argv);
+  } else {
+    process.stderr.write(message + '\n');
+  }
+  return 1;
 }
 
 function renderResult(result, argv) {
@@ -149,5 +161,6 @@ Options:
   --fix     Apply HMA's fixes to a temporary copy and report what changed;
             the shipped fixture is not modified
   --list    Print every scenario and its expected checks
-  --json    Machine-readable output
+  --json    Machine-readable output. A view-only scenario (no expected checks)
+            prints { name, scannable: false, expected: [], error } and exits 1
   --help    Show this message`;

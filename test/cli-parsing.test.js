@@ -243,6 +243,28 @@ test('dvaa benchmark on a missing directory prints only the error', () => {
   }
 });
 
+test('dvaa scan --json on a view-only scenario prints one JSON document and exits as the text mode does', () => {
+  // tool-chain-exfiltration ships an empty expected-checks.json; scenarios/examples has none.
+  // Neither is scanned, so HackMyAgent is not started.
+  const cases = [
+    ['tool-chain-exfiltration', 'Scenario tool-chain-exfiltration has an empty expected-checks.json. Nothing to verify.'],
+    ['examples', 'Scenario examples has no expected-checks.json (view-only scenario). Nothing to verify.'],
+  ];
+  for (const [name, message] of cases) {
+    const text = dvaa(['scan', name]);
+    assert.equal(text.status, 1, show(text));
+    assert.equal(text.stderr, `${message}\n`, show(text));
+    assert.equal(text.stdout, '', show(text));
+
+    for (const args of [['scan', name, '--json'], ['scan', '--json', name]]) {
+      const json = dvaa(args);
+      assert.equal(json.status, text.status, show(json));
+      assert.equal(json.stderr, '', show(json));
+      assert.deepEqual(JSON.parse(json.stdout), { name, scannable: false, expected: [], error: message }, show(json));
+    }
+  }
+});
+
 test('dvaa benchmark names a missing relative path in full', () => {
   const r = spawnSync(process.execPath, [CLI, 'benchmark', 'no-such-directory'], {
     encoding: 'utf-8', shell: false, timeout: 15_000, env: cliEnv(), cwd: SANDBOX,
