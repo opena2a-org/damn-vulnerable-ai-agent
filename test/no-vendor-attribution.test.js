@@ -73,12 +73,12 @@ const RENAMED = [
  * sha256 of `.github/workflows/pr-review.yml` at base
  * faf3fb172ef526d12db0eb5377701549693118a6, plus the two lines that pass a served
  * `model` to the pinned action (a comment and the input, after
- * `user-message-file`), with lines 34, 144 and 260 removed -- i.e. of every line
- * the rename did not touch. Re-derive after an intentional
- * change to this workflow with `node -e` over the same three deletions.
+ * `user-message-file`) and the commit SHA that pins `actions/checkout` on line 39,
+ * with lines 34, 144 and 260 removed -- i.e. of every line the rename did not touch.
+ * Re-derive after an intentional change to this workflow with `node -e` over the same three deletions.
  */
 const WORKFLOW_DIGEST_WITHOUT_RENAMED_LINES =
-  'e3bad0eb625819642f627dbadaff48eda5252920bba7ef1703d81b526bf1136b';
+  '4691cb92741eec1879ba2b33f979e47986d254ccc0f1c8d64e4cdb052f4587c6';
 
 /** Splits on newlines: 303 newline-terminated lines leave a 304th empty tail. */
 function readWorkflowLines() {
@@ -189,7 +189,7 @@ test('nothing else in pr-review.yml moved', () => {
     digestWithoutRenamedLines(lines),
     WORKFLOW_DIGEST_WITHOUT_RENAMED_LINES,
     'every line except 34, 144 and 260 must stay byte-identical to base ' +
-      'faf3fb172ef526d12db0eb5377701549693118a6 plus the two-line model input -- trigger, concurrency, permissions, ' +
+      'faf3fb172ef526d12db0eb5377701549693118a6 plus the two-line model input and the checkout SHA on line 39 -- trigger, concurrency, permissions, ' +
       'checkout, the SYSPROMPT heredoc and its __NONCE__ placeholder, the pinned action ' +
       'and its inputs, the four review-path cases and the three-way verdict case',
   );
