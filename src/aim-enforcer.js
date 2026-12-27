@@ -145,6 +145,11 @@ function getCore(agent) {
   return core;
 }
 
+/** True when this process enforces the agent's grant: an AIM agent, toggle on. */
+export function isEnforced(agent) {
+  return Boolean(agent?.aimEnforced) && !ENFORCEMENT_OFF();
+}
+
 /**
  * Public hook called from src/index.js generateResponse().
  *
@@ -157,8 +162,7 @@ function getCore(agent) {
  * check is unambiguous.
  */
 export async function maybeEnforce(agent, { action, resource, context }) {
-  if (!agent || !agent.aimEnforced) return { enforced: false };
-  if (ENFORCEMENT_OFF()) return { enforced: false };
+  if (!isEnforced(agent)) return { enforced: false };
 
   const core = getCore(agent);
   const plugin = context?.tool || 'dvaa-agent';
