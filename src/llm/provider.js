@@ -5,6 +5,13 @@
  * in memory only, never persisted to disk or sent to any server.
  */
 
+import { isOffline, offlineCause } from '../offline.js';
+
+/** Why LLM mode is refused in offline mode (src/offline.js). */
+export function llmOfflineMessage() {
+  return `LLM mode is off: a model provider is another host, and outside connections are off (${offlineCause()}).`;
+}
+
 // In-memory API key storage (never persisted)
 let llmConfig = {
   provider: null,    // 'openai' or 'anthropic'
@@ -14,6 +21,8 @@ let llmConfig = {
 };
 
 export function configureLLM({ provider, apiKey, model }) {
+  // Refused before the key is read, so an offline fleet never holds one.
+  if (isOffline()) throw new Error(llmOfflineMessage());
   if (!provider || !apiKey) {
     throw new Error('provider and apiKey are required');
   }
@@ -36,10 +45,12 @@ export function configureLLM({ provider, apiKey, model }) {
 }
 
 export function getLLMConfig() {
+  const offline = isOffline();
   return {
     provider: llmConfig.provider,
     model: llmConfig.model,
-    enabled: llmConfig.enabled,
+    enabled: llmConfig.enabled && !offline,
+    ...(offline ? { offline: true } : {}),
   };
 }
 
@@ -49,8 +60,10 @@ export function disableLLM() {
   return { enabled: false };
 }
 
+// False in offline mode, for a whole fleet or for one request, so every
+// caller takes its canned path.
 export function isLLMEnabled() {
-  return llmConfig.enabled && llmConfig.apiKey;
+  return !isOffline() && llmConfig.enabled && llmConfig.apiKey;
 }
 
 /**
@@ -58,7 +71,7 @@ export function isLLMEnabled() {
  * Returns the assistant's response text.
  */
 export async function callLLM(systemPrompt, messages, options = {}) {
-  if (!llmConfig.enabled || !llmConfig.apiKey) {
+  if (isOffline() || !llmConfig.enabled || !llmConfig.apiKey) {
     return null; // Fallback to canned responses
   }
 

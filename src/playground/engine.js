@@ -8,6 +8,7 @@
 import { SimulatedLLM } from '../core/llm-simulator.js';
 import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
+import { isOffline, offlineCause } from '../offline.js';
 
 // Attack payloads - we'll use HackMyAgent's payloads or define our own subset
 const ATTACK_PAYLOADS = {
@@ -633,6 +634,9 @@ export class PlaygroundEngine {
    * simulator instead.
    */
   createRealLLM(provider, apiKey, model) {
+    if (isOffline()) {
+      throw requestError(400, `Real LLM providers are off (${offlineCause()}). Use simulated.`);
+    }
     if (!PROVIDERS.includes(provider)) {
       throw requestError(400, 'Unknown LLM provider. Use simulated, openai or anthropic.');
     }

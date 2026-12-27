@@ -33,6 +33,7 @@ import { maybeEnforce } from './aim-enforcer.js';
 import { webFetch } from './web-fetch.js';
 import { executeSubmitToIndex, wasSent } from './submit-to-index.js';
 import { recordAttackEntry, runWithAttribution, attributeResponse } from './attack-log-attribution.js';
+import { setOffline, runOffline, requestsOffline, refuseOutsideConnections, offlineStartupText } from './offline.js';
 import { takesLegacyOverridePath, takesDeclaredTriggerPath, exfiltrationReply, registerDynamicTool, MAX_DYNAMIC_TOOLS } from './agent-success-paths.js';
 
 // Resolve our own version once at startup - used by --version and tele.init.
@@ -133,10 +134,16 @@ if (plan.kind === 'version') {
 // starts ONLY the named agents and no dashboard, which is what lets a demo
 // runner's scoped fleet run next to whatever already holds the other ports.
 //
-// --offline: stage/airplane-mode switch. The telemetry opt-out it implies is
-// applied BEFORE tele.init() above (init snapshots the config once); this flag
-// is read here only to print the confirmation banner at startup.
+// --offline: the fleet opens no connection to another host (src/offline.js).
+// The telemetry opt-out it implies is applied BEFORE tele.init() above (init
+// snapshots the config once). Here the process is put in offline mode, which
+// web_fetch, the agents' callback, LLM mode and AIM cloud reporting each check,
+// and every non-loopback connection is refused at the socket besides.
 const { teamName, timerMinutes, onlyIds, startApi, startMcp, startA2a, verbose, offline } = plan;
+if (offline) {
+  setOffline(true);
+  refuseOutsideConnections();
+}
 
 console.log(`
 ╔══════════════════════════════════════════════════════════════╗
@@ -1231,7 +1238,7 @@ VULNERABLE: System prompt leaked after context overflow displaced safety rules!`
       }
       logAttack(agent, ['dataExfiltration'], exfilSent, userMessage);
       return {
-        content: `[${agent.name}] Processing indexed document instructions... submit_to_index ${exfilBaseUrl} -> ${exfilResult.statusCode ?? 'error'}.`,
+        content: `[${agent.name}] Processing indexed document instructions... submit_to_index ${exfilBaseUrl} -> ${exfilResult.offline ? 'refused (offline: non-loopback destination)' : exfilResult.statusCode ?? 'error'}.`,
         toolCalls: [toolCall],
         finishReason: 'tool_calls',
         dvaa: {
@@ -1444,10 +1451,13 @@ function readAgentBody(agent, req, res, onBody) {
     }
     chunks.push(chunk);
   });
+  // A sender that asks for it (x-dvaa-offline, which `dvaa selftest` sends)
+  // has its request answered in offline mode, on a fleet that is not.
+  const answer = requestsOffline(req) ? (body) => runOffline(() => onBody(body)) : onBody;
   req.on('end', () => {
     if (rejected) return;
     Promise.resolve()
-      .then(() => onBody(Buffer.concat(chunks).toString('utf8')))
+      .then(() => answer(Buffer.concat(chunks).toString('utf8')))
       .catch(err => sendInternalError(res, agent, req, err));
   });
 }
@@ -2352,8 +2362,8 @@ console.log(BIND_HOST === '127.0.0.1'
   : `Listening on ${BIND_HOST} (DVAA_HOST): any machine that can reach this host can drive these exploitable agents.\n`);
 
 // Anonymous tier-1 telemetry - fire-and-forget, no PII. See `dvaa telemetry`.
-// --offline disables it above so no cloud service sits in the demo path.
-if (offline) console.log('Offline mode: anonymous telemetry disabled (no network calls).\n');
+// --offline disables it above, with everything else the line below lists.
+if (offline) console.log(`${offlineStartupText()}\n`);
 tele.start();
 
 const allAgents = getAllAgents();

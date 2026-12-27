@@ -16,7 +16,7 @@
 import path from 'path';
 import fs from 'fs';
 import { AIMCore } from '@opena2a/aim-core';
-import { cloudReporterEnabled, cloudAgentIdFor, cloudAgentIdVar, postVerification } from './aim-cloud-reporter.js';
+import { cloudReporterEnabled, cloudAgentIdFor, cloudAgentIdVar, postVerification, offlineRefusal } from './aim-cloud-reporter.js';
 
 const ENFORCEMENT_OFF = () => String(process.env.AIM_ENFORCEMENT || '').toLowerCase() === 'off';
 
@@ -64,6 +64,8 @@ const cores = new Map();
 // notice) on every decision.
 const cloudSkipped = new Map();
 
+let offlineNoticePrinted = false;
+
 function skipCloudOnce(agent, reason) {
   if (cloudSkipped.has(agent.id)) return;
   cloudSkipped.set(agent.id, reason);
@@ -77,6 +79,16 @@ function skipCloudOnce(agent, reason) {
  * to see that an agent is not reporting.
  */
 function mirrorToCloud(agent, core, { action, resource, context, allowed }) {
+  // Offline: nothing is signed or sent to an AIM server on another host. Said
+  // once per process; the local decision and audit log are unaffected.
+  const refused = offlineRefusal(process.env.AIM_SERVER_URL);
+  if (refused) {
+    if (!offlineNoticePrinted) {
+      offlineNoticePrinted = true;
+      process.stderr.write(`[aim-cloud] ${refused.detail}\n`);
+    }
+    return;
+  }
   if (cloudSkipped.has(agent.id)) return;
   const cloudAgentId = cloudAgentIdFor(agent.id);
   if (!cloudAgentId) {

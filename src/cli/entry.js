@@ -9,10 +9,12 @@
 
 import { getAllAgents } from '../core/agents.js';
 import { isSubcommand } from './router.js';
+import { offlineHelpLines } from '../offline.js';
 
-// Server-mode flags. --offline is also a global switch that may precede a
-// command (`dvaa --offline agents`); its telemetry effect is applied at
-// process entry, before telemetry starts.
+// Server-mode flags. --offline puts the fleet in offline mode (src/offline.js).
+// It is also a global switch that may precede a command
+// (`dvaa --offline agents`), where it turns off usage telemetry; that effect
+// is applied at process entry, before telemetry starts.
 const SERVER_BOOLEAN_FLAGS = ['--all', '--api', '--mcp', '--a2a', '--verbose', '-v', '--offline'];
 const SERVER_VALUE_FLAGS = ['--team', '--timer', '--only'];
 const NON_PROTOCOL_FLAGS = ['--verbose', '-v', '--team', '--timer', '--offline', '--only'];
@@ -133,8 +135,7 @@ Server options (default mode - start DVAA dashboard + agent fleet):
   --only <ids>   Start only these agents (comma-separated ids), no dashboard.
                  Lets a scoped fleet run beside one that is already up.
   --verbose, -v  Enable verbose logging
-  --offline      Airplane-mode: disable usage telemetry (no network calls).
-                 Also works before a command: dvaa --offline <command>
+${offlineHelpLines()}
   --team <name>  Team mode (separate scoreboards per team)
   --timer <min>  Workshop timer (countdown in dashboard)
   --help, -h     Show this help

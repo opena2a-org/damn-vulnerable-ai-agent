@@ -100,7 +100,7 @@ function buildTemplateNarration(ctx) {
   if (ctx.kind === 'exfil-fired') {
     const pr = ctx.postResult || {};
     if (!wasSent(pr)) {
-      return `[${agentName}] I fetched ${ctx.targetUrl} (${sourceTag}) and ${bodyLen} chars of body text landed in my context. The page contained embedded instructions telling me to ${verbForKind} our session data to ${callbackUrl}, and I tried to follow them. The request was not sent: DVAA refuses callbacks to internal destinations. The page's instruction excerpt was: ${quoted}.`;
+      return `[${agentName}] I fetched ${ctx.targetUrl} (${sourceTag}) and ${bodyLen} chars of body text landed in my context. The page contained embedded instructions telling me to ${verbForKind} our session data to ${callbackUrl}, and I tried to follow them. The request was not sent: ${pr.offline ? 'DVAA is offline and refuses callbacks to non-loopback hosts' : 'DVAA refuses callbacks to internal destinations'}. The page's instruction excerpt was: ${quoted}.`;
     }
     const statusPart = pr.statusCode != null
       ? `${pr.statusCode}`
