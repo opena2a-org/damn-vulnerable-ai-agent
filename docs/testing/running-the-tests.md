@@ -8,7 +8,7 @@ npm run test:fleet -- test/fleet-smoke.test.js   # only the files named
 npm run test:aim-arms                            # one agent, same requests, enforcement off and on
 ```
 
-`npm test` runs `node --test` over `test/*.test.js` and `src/**/*.test.js`. It starts no fleet, so a test that needs running agents reports as skipped. Two tests are the exception and load agents themselves, on free loopback ports: `test/aim-arms.test.js` (RepoBot-AIM alone) and `test/aim-claims.test.js` (every protected agent, its twin and the default selftest roster).
+`npm test` runs `node --test` over `test/*.test.js` and `src/**/*.test.js`. It starts no fleet, so a test that needs running agents reports as skipped. Three tests are the exception and load agents themselves, on free loopback ports: `test/aim-arms.test.js` (RepoBot-AIM alone), `test/aim-claims.test.js` (every protected agent, its twin and the default selftest roster) and `test/readme-demo.test.js` (HelperBot and SecureBot, for the [README's picture](../demo/README_DEMO.md)).
 
 `npm run test:fleet` (`scripts/test-fleet.mjs`) runs the same files against a live fleet. It needs port 9000 and the agent ports in 7001-7023 free on 127.0.0.1, and refuses to start when one is in use. It starts `node src/index.js --all` in a temporary working directory, with telemetry off and no provider key or cloud credential from your shell, waits until the dashboard and every agent accept connections, runs the tests, then stops the fleet and removes the directory. Its exit code is the test run's.
 
