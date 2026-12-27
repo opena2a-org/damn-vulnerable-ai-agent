@@ -17,6 +17,7 @@ import { getAllAgents } from '../src/core/agents.js';
 import { planInvocation, portRanges } from '../src/cli/entry.js';
 import { listCommands } from '../src/cli/router.js';
 import { HMA_EXAMPLE_SUBCOMMANDS } from '../src/cli/commands/hma.js';
+import { DOCKER_RUN_HINT } from '../src/cli/commands/health.js';
 import { getHmaBinPath } from '../src/cli/hma.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -246,12 +247,37 @@ test('dvaa hma help names only subcommands the bundled HackMyAgent has', () => {
   assert.doesNotMatch(selftest, /hackmyagent wild/, 'the selftest summary must not suggest `wild`');
 });
 
-test('the health hint publishes every port, on loopback', () => {
+// The quick-start `docker run` line of the README: its image and its agent ports.
+function readmeDockerRun() {
+  const readme = fs.readFileSync(path.join(REPO, 'README.md'), 'utf-8');
+  const line = readme.split('\n').find(l => /^docker run\b.*\bopena2a\/dvaa:/.test(l));
+  assert.ok(line, 'README should have a one-line `docker run ... opena2a/dvaa:<tag>` quick start');
+  return {
+    line,
+    image: line.match(/\bopena2a\/dvaa:\S+/)[0],
+    publishes: [...line.matchAll(/-p\s+(\S+)/g)].map(m => m[1]),
+  };
+}
+
+test('the health hint names the image tag and the port range of the README', () => {
+  const readme = readmeDockerRun();
+  assert.match(readme.image, /^opena2a\/dvaa:\d+\.\d+\.\d+$/, `README pins a version: ${readme.line}`);
+  assert.ok(readme.publishes.some(p => /^127\.0\.0\.1:(\d+-\d+):\1$/.test(p)), `README publishes an agent port range: ${readme.line}`);
+
+  const hintImage = DOCKER_RUN_HINT.match(/\bopena2a\/dvaa:\S+/)[0];
+  const hintPublishes = [...DOCKER_RUN_HINT.matchAll(/-p\s+(\S+)/g)].map(m => m[1]);
+  assert.equal(hintImage, readme.image);
+  assert.deepEqual(hintPublishes, readme.publishes);
+  assert.doesNotMatch(DOCKER_RUN_HINT, /:latest\b|7022|7023/);
+});
+
+test('dvaa health with no dashboard prints the docker hint, on loopback', () => {
   const r = dvaa(['health']);
   if (r.status === 0) return; // a dashboard is up on :9000; the hint is not printed
   assert.equal(r.status, 1, show(r));
-  assert.match(r.stderr, /docker run --rm -p 127\.0\.0\.1:9000:9000 -p 127\.0\.0\.1:7001-7023:7001-7023 opena2a\/dvaa:latest/, show(r));
-  assert.doesNotMatch(r.stderr, /0\.8\.0/, show(r));
+  assert.ok(r.stderr.includes(`or with Docker: ${DOCKER_RUN_HINT}\n`), show(r));
+  assert.match(r.stderr, /docker run --rm -p 127\.0\.0\.1:9000:9000 -p 127\.0\.0\.1:7001-7021:7001-7021 opena2a\/dvaa:0\.9\.2\n/, show(r));
+  assert.doesNotMatch(r.stderr, /0\.8\.0|dvaa:latest|7023/, show(r));
 });
 
 test('the CLI table in docs/cli.md lists dvaa chat', () => {
