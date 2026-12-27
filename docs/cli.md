@@ -15,7 +15,7 @@ dvaa --help
 | `dvaa attack <agent\|url> [--intensity <level>] [--delay <ms>] [--verbose]` | Run HMA attacks on one agent or `--all`. [Options](attack.md). |
 | `dvaa logs [--limit N] [--follow] [--json]` | Show or tail the attack log. |
 | `dvaa chat [agent] [--message "<text>"] [--llm] [--json]` | Chat with a running API agent (default `researchbot-aim`): a REPL, or one turn with `--message`. Input piped into the REPL is sent line by line. `--llm` turns on LLM narration with `$ANTHROPIC_API_KEY` for this chat only; when chat exits it disables LLM mode on the fleet, which removes the key. `dvaa chat list` shows the agents it can reach. |
-| `dvaa scan <scenario> [--fix] [--json]` / `dvaa scan --list` | Run HMA against a scenario fixture and diff findings against `expected-checks.json`. `--fix` remediates and re-scans. `--list` enumerates all 86 scenarios. |
+| `dvaa scan <scenario> [--fix] [--json]` / `dvaa scan --list` | Run HMA against a scenario fixture and diff findings against `expected-checks.json`. `--fix` remediates and re-scans. `--list` enumerates all 86 scenarios. A view-only scenario (no expected checks) is not scanned and exits 1; with `--json` it prints `{ name, scannable: false, expected: [], error }`. |
 | `dvaa benchmark [path] [--level L1\|L2\|L3] [--json] [--offline]` | Run OASB-1 compliance benchmark against a target directory. With `--offline`, before or after `benchmark`, static checks only: no model is downloaded ([offline mode](aim-protected-agent.md#offline-mode)). |
 | `dvaa hma <args...>` | Pass-through to the bundled HackMyAgent CLI for anything not covered above. |
 | `dvaa telemetry [on\|off\|status]` | Inspect or toggle usage telemetry (see [§Telemetry](telemetry.md)). |

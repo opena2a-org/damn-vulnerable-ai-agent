@@ -47,6 +47,23 @@ replies when the attack works. The agents and their replies are unchanged.
 - Not changed: the description, objectives or name of L2-05, L2-07, L2-08,
   L3-04 and L3-07 still hold words their patterns take.
 
+### Changed: `dvaa scan --json` on a view-only scenario prints JSON (#152)
+
+`dvaa scan <scenario> --json` on a scenario with no expected checks printed
+the plain sentence `Scenario <name> has an empty expected-checks.json. Nothing
+to verify.` and no JSON.
+
+- With `--json` it now prints one JSON document on stdout and nothing on
+  stderr: `{ "name", "scannable": false, "expected": [], "error" }`, where
+  `error` is the sentence the text mode prints.
+- The exit code is 1 with and without `--json`. Without `--json` the output is
+  unchanged: the sentence on stderr.
+- The same holds for a scenario directory with no `expected-checks.json`.
+- Unchanged: a scenario name that does not exist and a scan that fails still
+  print a plain message on stderr with `--json`.
+- `dvaa scan --help` and `docs/cli.md` name the JSON form.
+- Tests: `test/cli-parsing.test.js`.
+
 ### Changed: `dvaa benchmark` with `--offline` runs static checks only
 
 `dvaa benchmark` starts the bundled HackMyAgent, whose default scan adds a
