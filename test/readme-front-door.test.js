@@ -25,6 +25,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getAllAgents } from '../src/core/agents.js';
+import { LINK, anchorOf, beforeFirstHeading, countBeforeFirstHeading, isLinkBand, parse, words } from '../test-support/readme-blocks.js';
 import { PAGES, REPO_ROOT, readPage, readReadme, readmeAndPages } from '../test-support/readme-pages.js';
 
 const MAX_WORDS = 1000;
@@ -32,53 +33,6 @@ const MAX_WORDS_BEFORE_FIRST_HEADING = 120;
 const MAX_WORDS_PER_BLOCK = 60;
 const MAX_WORDS_OF_WARNING = 30;
 const SECTIONS = ['What is inside', 'Where to go next', 'Contributing', 'License'];
-
-const words = text => text.split(/\s+/).filter(Boolean);
-const LINK = /!?\[[^\]]*\]\([^)]*\)/g;
-
-/**
- * The blocks of a markdown text outside fenced code: a paragraph, a quoted
- * block, one list item or one table row each. `code` holds the fenced lines.
- */
-function parse(text) {
-  const blocks = [];
-  const code = [];
-  let current = null;
-  let fence = false;
-  const close = () => { if (current) blocks.push(current.join('\n')); current = null; };
-  for (const line of text.split('\n')) {
-    if (line.startsWith('```')) { fence = !fence; close(); continue; }
-    if (fence) { code.push(line); continue; }
-    if (line.trim() === '') { close(); continue; }
-    const startsItem = /^\s*([-*+]|\d+\.)\s/.test(line) || line.startsWith('|') || line.startsWith('#');
-    const quote = line.startsWith('>');
-    if (startsItem || (current && quote !== current[0].startsWith('>'))) close();
-    (current ??= []).push(line);
-    if (line.startsWith('|') || line.startsWith('#')) close();
-  }
-  close();
-  return { blocks, code };
-}
-
-/** A line of badges: nothing but linked images. */
-const isBadges = block => block.split('\n').every(line => /^\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)$/.test(line.trim()));
-/** The picture's line: nothing but an image. */
-const isPicture = block => /^!\[[^\]]*\]\([^)]*\)$/.test(block.trim());
-/** A band of links: two links or more, and at most two words outside them. */
-function isLinkBand(block) {
-  const links = block.match(LINK) || [];
-  const outside = words(block.replace(LINK, ' ')).filter(word => /[\p{L}\p{N}]/u.test(word));
-  return links.length >= 2 && outside.length <= 2;
-}
-
-/** The README text before its first `## ` heading. */
-function beforeFirstHeading(readme) {
-  const at = readme.search(/^## /m);
-  return at < 0 ? readme : readme.slice(0, at);
-}
-
-/** A heading as the anchor a markdown renderer gives it. */
-const anchorOf = heading => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 
 /** Every target of a markdown link or image in a text. */
 const linkTargets = text => [...text.matchAll(/\]\(\s*<?([^)\s>]+)/g)].map(m => m[1]);
@@ -105,8 +59,7 @@ function problems(readme) {
   if (total > MAX_WORDS) found.push(`README.md has ${total} words; the bar is ${MAX_WORDS}`);
 
   const top = parse(beforeFirstHeading(readme));
-  const counted = top.blocks.filter(b => !isBadges(b) && !isPicture(b) && !isLinkBand(b));
-  const before = words([...counted, ...top.code].join('\n')).length;
+  const before = countBeforeFirstHeading(readme);
   if (before > MAX_WORDS_BEFORE_FIRST_HEADING) {
     found.push(`README.md has ${before} words before its first section heading; the bar is ${MAX_WORDS_BEFORE_FIRST_HEADING}`);
   }
