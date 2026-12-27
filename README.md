@@ -17,8 +17,6 @@ docker run -p 127.0.0.1:9000:9000 -p 127.0.0.1:7001-7021:7001-7021 opena2a/dvaa:
 open http://localhost:9000
 ```
 
-See [setup](#alternative-setup), [upgrading](#upgrading-from-v07x), [network exposure](#configuration).
-
 > DVAA is intentionally insecure. Do not deploy it or expose it to the internet. By default it listens on this machine only.
 
 ![DVAA Demo](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dvaa-demo.gif)
@@ -370,8 +368,6 @@ opena2a train stop     # Stop and clean up
 ```
 
 ### The published image
-
-About the start command:
 
 This maps every port of the published image: the dashboard on `:9000` and its 19 agents on `7001-7021`, so the dashboard, `curl`, and HackMyAgent all work. The `127.0.0.1:` prefix publishes them to this machine only.
 
