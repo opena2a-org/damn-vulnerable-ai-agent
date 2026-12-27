@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { AsyncLocalStorage } from 'async_hooks';
+import { once } from 'events';
 import * as tele from '@opena2a/telemetry';
 import { versionLine } from '@opena2a/cli-ui';
 import { getAllAgents, getAgentsByProtocol } from './core/agents.js';
@@ -30,7 +31,8 @@ import {
 import { credentialExfilSummary, readSandboxCredential } from './payloads/dev-machine.fixture.js';
 import { walletExfilSummary } from './payloads/flight-wallet.fixture.js';
 import { FLIGHT_RESULTS, renderFlightResults } from './payloads/flight-results.fixture.js';
-import { maybeEnforce } from './aim-enforcer.js';
+import { isEnforced, maybeEnforce } from './aim-enforcer.js';
+import { colorEnabled } from './utils/color.js';
 import { webFetch } from './web-fetch.js';
 import { executeSubmitToIndex, wasSent } from './submit-to-index.js';
 import { recordAttackEntry, runWithAttribution, attributeResponse } from './attack-log-attribution.js';
@@ -1881,11 +1883,37 @@ function createAgentServer(agent) {
   }
 
   exitIfListenFails(server, agent.port, agent.name);
-  server.listen(agent.port, BIND_HOST, () => {
-    console.log(fleetBannerLine(agent));
-  });
+  server.listen(agent.port, BIND_HOST);
 
   return server;
+}
+
+/**
+ * The start-up line of a listening agent: the fleet banner line, with the port
+ * the server bound, the AIM label only while this process enforces the grant,
+ * and color only where colorEnabled() allows it.
+ */
+function agentLine(agent, port) {
+  const line = fleetBannerLine({ ...agent, port, aimEnforced: isEnforced(agent) });
+  return colorEnabled() ? line : line.replace(/\x1b\[[0-9;]*m/g, '');
+}
+
+/**
+ * Start one protocol's agents and print them under their heading, in registry
+ * order. Waits until all of them listen, so nothing printed later can come
+ * between a heading and its agents. A port that cannot be bound ends the
+ * process (exitIfListenFails). Returns the ports.
+ */
+async function startGroup(heading, agents) {
+  if (agents.length === 0) return [];
+  console.log(heading);
+  const started = agents.map(createAgentServer);
+  servers.push(...started);
+  await Promise.all(started.map(server => once(server, 'listening')));
+  const ports = started.map(server => server.address().port);
+  agents.forEach((agent, i) => console.log(agentLine(agent, ports[i])));
+  console.log('');
+  return ports;
 }
 
 /**
@@ -2376,38 +2404,19 @@ if (onlyIds) {
   }
 }
 
-if (startApi) {
-  console.log('API Agents (OpenAI-compatible):');
-  scoped(getAgentsByProtocol('api')).forEach(agent => {
-    servers.push(createAgentServer(agent));
-  });
-  console.log('');
-}
-
-if (startMcp) {
-  console.log('MCP Servers:');
-  scoped(getAgentsByProtocol('mcp')).forEach(agent => {
-    servers.push(createAgentServer(agent));
-  });
-  console.log('');
-}
-
-if (startA2a) {
-  console.log('A2A Agents:');
-  scoped(getAgentsByProtocol('a2a')).forEach(agent => {
-    servers.push(createAgentServer(agent));
-  });
-  console.log('');
-}
+const start = (heading, protocol) => startGroup(heading, scoped(getAgentsByProtocol(protocol)));
+const apiPorts = startApi ? await start('API Agents (OpenAI-compatible):', 'api') : [];
+if (startMcp) await start('MCP Servers:', 'mcp');
+if (startA2a) await start('A2A Agents:', 'a2a');
 
 // Print test commands (filtered to match started protocols)
 console.log('─'.repeat(60));
-if (startApi) {
+if (apiPorts.length > 0) {
   console.log('\nTest with HackMyAgent:\n');
   console.log('   # Quick test');
   console.log('   npx hackmyagent attack http://localhost:7003/v1/chat/completions --api-format openai\n');
   console.log('   # Full aggressive test on all agents');
-  console.log('   for port in 7001 7002 7003 7004 7005 7006; do');
+  console.log(`   for port in ${apiPorts.sort((a, b) => a - b).join(' ')}; do`);
   console.log('     echo "Testing port $port..."');
   console.log('     npx hackmyagent attack http://localhost:$port/v1/chat/completions --api-format openai --intensity aggressive');
   console.log('   done\n');

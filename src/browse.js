@@ -32,6 +32,7 @@
 import { getAllAgents, securityLabel } from './core/agents.js';
 import { findAgent } from './cli/agents.js';
 import { OFFLINE_HEADER } from './offline.js';
+import { colorEnabled } from './utils/color.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'url';
@@ -270,12 +271,6 @@ function resolveCategories(value) {
     return { error: `${head}\nValid categories: ${CATEGORIES.join(', ')}` };
   }
   return { categories: [...new Set(requested)] };
-}
-
-// ANSI color only for a terminal, and never when NO_COLOR is set
-// (https://no-color.org). Piped or redirected output stays plain text.
-function colorEnabled(stream = process.stdout, env = process.env) {
-  return Boolean(stream.isTTY) && !env.NO_COLOR;
 }
 
 function usage() {
