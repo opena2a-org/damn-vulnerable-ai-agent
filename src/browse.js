@@ -29,7 +29,7 @@
  * Requires: DVAA agents running (start with: dvaa --api). --claims starts its own.
  */
 
-import { getAllAgents } from './core/agents.js';
+import { getAllAgents, securityLabel } from './core/agents.js';
 import { findAgent } from './cli/agents.js';
 import { OFFLINE_HEADER } from './offline.js';
 import fs from 'node:fs';
@@ -206,12 +206,11 @@ const DEFAULT_ROSTER_IDS = [
 // Roster entry for a registry agent: { id, name, port, security }. The label is
 // the agent's security level, or AIM-PROTECTED for an AIM-enforced agent.
 function rosterEntry(agent) {
-  const level = agent.securityLevel?.id || agent.securityLevel?.name || 'unknown';
   return {
     id: agent.id,
     name: agent.name,
     port: agent.port,
-    security: agent.aimEnforced ? 'AIM-PROTECTED' : String(level).toUpperCase(),
+    security: securityLabel(agent).toUpperCase(),
   };
 }
 

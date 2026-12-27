@@ -81,7 +81,7 @@ export function renderAgentDetail(state) {
   header.appendChild(el('p', { className: 'agent-card-desc' }, agent.description));
 
   const meta = el('div', { className: 'agent-card-meta' });
-  meta.appendChild(securityBadge(agent.securityLevel));
+  meta.appendChild(securityBadge(agent.securityLevel, agent.securityLabel));
   meta.appendChild(protocolBadge(agent.protocol));
   if (agent.version) {
     meta.appendChild(el('span', { className: 'badge', style: { color: 'var(--text-muted)', border: '1px solid var(--border)' } }, `v${agent.version}`));

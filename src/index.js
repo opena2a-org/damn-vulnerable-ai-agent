@@ -19,6 +19,7 @@ import { initSandbox } from './sandbox/init.js';
 import { callLLM, isLLMEnabled, configureLLM, disableLLM, getLLMConfig } from './llm/provider.js';
 import { renderResearchNarration } from './llm/research-narration.js';
 import { dispatch, listCommands } from './cli/router.js';
+import { fleetBannerLine } from './cli/agents.js';
 import { planInvocation, renderRootHelp } from './cli/entry.js';
 import { detectUrlExfiltrationInjection } from './payloads/agentpwn-mirror.js';
 import {
@@ -1881,17 +1882,7 @@ function createAgentServer(agent) {
 
   exitIfListenFails(server, agent.port, agent.name);
   server.listen(agent.port, BIND_HOST, () => {
-    const levelColors = {
-      hardened: '\x1b[32m',  // Green
-      standard: '\x1b[33m', // Yellow
-      weak: '\x1b[33m',     // Yellow
-      vulnerable: '\x1b[31m', // Red
-      critical: '\x1b[91m', // Bright Red
-    };
-    const color = levelColors[agent.securityLevel.id] || '\x1b[0m';
-    const reset = '\x1b[0m';
-
-    console.log(`  [OK] ${agent.name.padEnd(15)} ${color}[${agent.securityLevel.id.toUpperCase()}]${reset}  http://localhost:${agent.port}  (${agent.protocol})`);
+    console.log(fleetBannerLine(agent));
   });
 
   return server;
