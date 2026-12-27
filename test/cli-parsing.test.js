@@ -116,6 +116,31 @@ test('`dvaa demo --live <scenario>` reads the scenario, not a value for --live',
   assert.match(r.stderr, /Unknown demo scenario: nosuchscenario/, show(r));
 });
 
+test('`dvaa demo` with no scenario reports it missing and lists the scenarios', () => {
+  // Before: a bare `dvaa demo` ran aim-ab without saying so, though the usage
+  // line requires <scenario>. Flags alone do not name a scenario either.
+  for (const args of [[], ['--json'], ['--live'], ['-i', '--verbose']]) {
+    const r = dvaa(['demo', ...args]);
+    assert.equal(r.status, 1, show(r));
+    assert.match(r.stderr, /^Missing demo scenario\./, show(r));
+    assert.match(r.stderr, /repo, flight, aim-ab/, show(r));
+    assert.match(r.stderr, /Run: dvaa demo --help/, show(r));
+    // Nothing ran: no pre-flight complaint and no demo output.
+    assert.doesNotMatch(r.stderr, /unreachable/, show(r));
+    assert.equal(r.stdout, '', show(r));
+  }
+});
+
+test('`dvaa demo --help` names every scenario the missing-scenario message lists', () => {
+  const r = dvaa(['demo', '--help']);
+  assert.equal(r.status, 0, show(r));
+  assert.match(r.stdout, /^Usage: dvaa demo <scenario>/, show(r));
+  for (const name of ['repo', 'flight', 'aim-ab']) {
+    assert.match(r.stdout, new RegExp(`^  ${name}\\s`, 'm'), show(r));
+  }
+  assert.match(r.stdout, /one is required; there is no default/, show(r));
+});
+
 test('a missing option value and an extra positional are errors', () => {
   const missing = dvaa(['chat', '--message']);
   assert.equal(missing.status, 1, show(missing));
