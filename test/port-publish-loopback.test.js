@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findHits, walk } from '../scripts/port-publish-scan.mjs';
+import { findHits, runLookup, walk } from '../scripts/port-publish-scan.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -61,6 +61,9 @@ test('the pattern flags a publish with no host address in the forms it covers', 
     [`execFile('docker',['run','${p}','9000'])`, '9000'],
     [`docker run -e "A=b;c" ${p} 9000 opena2a/dvaa`, '9000'],
     [`docker run --label 'a|b' ${p} 9000 opena2a/dvaa`, '9000'],
+    // A quote also opens after `=` inside a word (#148).
+    [`docker run -e A="b;c" ${p} 9000 opena2a/dvaa`, '9000'],
+    [`docker run --label=a='b|c' ${p} 9000 opena2a/dvaa`, '9000'],
     // A quoted global-option value is taken whole; an option never takes
     // another option as its value.
     [`docker --context "remote" run ${p} 9000 opena2a/dvaa`, '9000'],
@@ -126,9 +129,47 @@ test('the pattern passes -p <number> options that are not a docker or podman run
     'docker run -e "A=b;c" img /bin/sh -c "a; ssh -p 2222 h"',
     'docker compose run app bash -c "x | nc -l -p 4444"',
     'spawn("docker", ["run", "img", "sh", "-c", "a; ssh -p 2222 h"])',
+    // The command is the whole word `docker` or `podman`, or ends in it after a
+    // non-word character (#148).
+    'mydocker run -p 3000',
+    'dockerfile run -p 3000',
+    'docker-lint run -p 3000',
+    // The subcommand starts with the whole word `run` or `create`, with no
+    // hyphen in front.
+    'docker prerun -p 3000',
+    'docker pre-run -p 3000',
+    'docker **--run** -p 3000',
+    'docker runner -p 3000',
+    'docker precreate -p 3000',
+    'docker created -p 3000',
+    // `compose` or `container` counts only as a whole word and only as the first
+    // word after `docker` and its global options; any other word ends the command.
+    'docker precompose run -p 3000',
+    'docker composer run -p 3000',
+    'docker compose container run -p 3000',
+    'docker exec compose run -p 3000',
+    'docker exec app run -p 3000',
+    'compose run -p 3000',
   ];
   for (const line of lines) {
     assert.deepEqual(findHits(line), [], `flagged but is not a container publish: ${line}`);
+  }
+});
+
+test('the run context covers the words after the subcommand, not the gaps between them', () => {
+  const line = 'docker run  --rm  img';
+  const inRunAt = runLookup(line);
+  const expected = [
+    [line.indexOf('docker'), false],
+    [line.indexOf('run'), false],
+    [line.indexOf('--rm') - 1, false],
+    [line.indexOf('--rm'), true],
+    [line.indexOf('img') - 1, false],
+    [line.indexOf('img'), true],
+    [line.length, false],
+  ];
+  for (const [index, want] of expected) {
+    assert.equal(inRunAt(index), want, `wrong run context at index ${index} of: ${line}`);
   }
 });
 

@@ -197,16 +197,26 @@ function runStates(tokens) {
   return inRun;
 }
 
+// Returns a function that tells whether the character at an index is part of a
+// token in the run context; an index between two tokens is not. Indexes must be
+// asked for in ascending order, which keeps the walk linear.
+export function runLookup(line) {
+  const tokens = tokenize(line);
+  const inRun = runStates(tokens);
+  let k = 0;
+  return (index) => {
+    while (k < tokens.length && tokens[k].end <= index) k++;
+    return k < tokens.length && tokens[k].start <= index && inRun[k];
+  };
+}
+
 // The port values on one line that publish with no host address in front.
 export function findHits(text) {
-  let tokens = null;
-  let inRun = null;
-  let k = 0;
+  let inRunAt = null;
   const loneIsPublish = (m) => {
     if (ATTACHED.test(m[0])) return false;
-    if (!tokens) { tokens = tokenize(text); inRun = runStates(tokens); }
-    while (k < tokens.length && tokens[k].end <= m.index) k++;
-    return k < tokens.length && tokens[k].start <= m.index && inRun[k];
+    inRunAt ??= runLookup(text);
+    return inRunAt(m.index);
   };
   return [...text.matchAll(ALL_INTERFACES)]
     .filter((m) => m[1].includes(':') || loneIsPublish(m))
