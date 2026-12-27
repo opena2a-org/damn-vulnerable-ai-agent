@@ -233,6 +233,25 @@ test('the benchmark summary says it scans a directory', () => {
   for (const c of listCommands()) assert.doesNotMatch(c.summary, /index\.js/, `${c.name} summary leaks an implementation detail`);
 });
 
+test('dvaa benchmark on a missing directory prints only the error', () => {
+  const missing = path.join(SANDBOX, 'no-such-directory');
+  for (const extra of [[], ['--json'], ['--level', 'L2']]) {
+    const r = dvaa(['benchmark', missing, ...extra]);
+    assert.equal(r.status, 1, show(r));
+    assert.equal(r.stderr, `Error: Directory '${missing}' does not exist.\n`, show(r));
+    assert.equal(r.stdout, '', 'nothing was scanned, so no scanner output and no "Scanned with" trailer');
+  }
+});
+
+test('dvaa benchmark names a missing relative path in full', () => {
+  const r = spawnSync(process.execPath, [CLI, 'benchmark', 'no-such-directory'], {
+    encoding: 'utf-8', shell: false, timeout: 15_000, env: cliEnv(), cwd: SANDBOX,
+  });
+  assert.equal(r.status, 1, show(r));
+  assert.equal(r.stderr, `Error: Directory '${path.join(fs.realpathSync(SANDBOX), 'no-such-directory')}' does not exist.\n`, show(r));
+  assert.equal(r.stdout, '');
+});
+
 test('dvaa hma help names only subcommands the bundled HackMyAgent has', () => {
   const r = dvaa(['hma', '--dvaa-help']);
   assert.equal(r.status, 0, show(r));

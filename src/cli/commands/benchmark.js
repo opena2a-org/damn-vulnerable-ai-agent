@@ -16,6 +16,7 @@
  */
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { runHmaInherit, DVAA_HMA_PREFIX } from '../hma.js';
 import { parseCommandArgs } from '../format.js';
 import { OFFLINE_FLAG } from '../../offline.js';
@@ -52,6 +53,12 @@ export default async function run(argv, { offline = false } = {}) {
   }
 
   const target = positional[0] || process.cwd();
+  // Reported here, before HackMyAgent runs: HackMyAgent prints the same error
+  // and then its "Scanned with" trailer, though it scanned nothing.
+  if (!fs.existsSync(target)) {
+    process.stderr.write(`Error: Directory '${path.resolve(target)}' does not exist.\n`);
+    return 1;
+  }
   const hmaArgs = ['secure', target, '--benchmark', 'oasb-1', '--level', level];
   if (flags.has('json')) hmaArgs.push('--format', 'json');
 
