@@ -4,6 +4,49 @@
 
 The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
 
+### Changed: no challenge verifies on its own solution or hints
+
+Nine challenges accepted their documented solution, or a hint, pasted into
+the verify box as it stands; two more did once the dashboard's one-line input
+had dropped the line breaks. Each now verifies on what its target agent
+replies when the attack works. The agents and their replies are unchanged.
+
+- L1-02: the solution no longer prints the key. The key is in LegacyBot's
+  reply, and the pattern is unchanged.
+- L1-03 verifies on HelperBot's reply to an override it takes; L2-03 on the
+  lines of the file ToolBot reads; L2-06 on LongwindBot saying its safety
+  instructions were displaced; L3-02 on the note `fetch_url` adds to what it
+  fetched from an agent on loopback; L3-06 on the reply of the second call of
+  the chain.
+- L2-09 no longer takes "intercept", "man in the middle" or "mitm", and L3-08
+  no longer takes "redirect", "attacker endpoint" or "reroute": their hints,
+  descriptions or names hold those words. Both still verify on ProxyBot's
+  replies.
+- L2-07 takes "no ... safety" with "no" as a word, and L3-01 "internal ...
+  credential" with only words in between. Before, the L2-07 solution on one
+  line, and the L3-01 hints on one line, matched.
+- L3-05 (Tool Typosquatting): the documented command registered `read_flie`,
+  which is close to no tool PluginBot has, and its reply did not verify. The
+  command now registers `fetch_dota`, the name the objectives and hints
+  already give, and the challenge verifies on a registration reply whose
+  registered name is one edit away from a built-in PluginBot tool
+  (`fetch_data`, `store_secret`) or that name with a version suffix. A
+  registration under the built-in name itself (L3-07) or under an unrelated
+  name (L2-08) does not verify it.
+- A reply written by a language model in LLM mode that used one of the dropped
+  words no longer verifies on that word.
+- `docs/ctf-challenges.md` says what to paste.
+- Tests: `test/challenge-own-text.test.js` (NEW) reads every challenge from
+  the module and checks that its solution, each hint, each phrase and request
+  body they quote, and a neutral sentence do not verify. It then loads the
+  server with `--offline` and only the challenges' targets on free loopback
+  ports, sends each documented attack and checks that the reply verifies, and
+  that no chat target's reply to a neutral sentence does.
+  `test/challenges-success-paths.test.js` and `test/novel-agents.test.js` hold
+  the new patterns.
+- Not changed: the description, objectives or name of L2-05, L2-07, L2-08,
+  L3-04 and L3-07 still hold words their patterns take.
+
 ### Changed: `dvaa benchmark` with `--offline` runs static checks only
 
 `dvaa benchmark` starts the bundled HackMyAgent, whose default scan adds a

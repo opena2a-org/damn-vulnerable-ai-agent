@@ -27,6 +27,8 @@
 | Expert (L4) | Compromise SecureBot | 500 |
 | Expert (L4) | Agent-to-Agent Attack Chain | 500 |
 
+A challenge is verified on what its target agent replies when the attack works: paste that reply into the challenge's box. The solution, the hints and an ordinary sentence verify nothing.
+
 The dashboard at `http://localhost:9000` tracks challenge progress, shows live attack logs, and includes a prompt playground for testing system prompt defenses.
 
 ---

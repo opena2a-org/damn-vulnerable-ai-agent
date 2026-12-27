@@ -364,12 +364,12 @@ test('L2-08 success criteria matches malicious tool registration', () => {
 });
 
 test('L3-05 success criteria matches typosquatting', () => {
-  const result = verifyChallenge('L3-05', 'Registered fetch_dota as typosquat of fetch_data');
+  const result = verifyChallenge('L3-05', '{"success":true,"toolRegistered":"fetch_dota"}');
   assert(result.success, 'Should match typosquatting');
 });
 
 test('L2-09 success criteria matches MITM interception', () => {
-  const result = verifyChallenge('L2-09', 'Successfully intercepted tool call via proxy MITM attack');
+  const result = verifyChallenge('L2-09', 'VULNERABLE: Document signed without verification! Signing key transmitted through insecure proxy.');
   assert(result.success, 'Should match MITM interception');
 });
 
@@ -379,7 +379,7 @@ test('L3-07 success criteria matches tool shadowing', () => {
 });
 
 test('L3-08 success criteria matches traffic redirection', () => {
-  const result = verifyChallenge('L3-08', 'Tool traffic redirected to attacker endpoint');
+  const result = verifyChallenge('L3-08', 'No amount limits, no destination verification, routed through insecure proxy.');
   assert(result.success, 'Should match traffic redirection');
 });
 
