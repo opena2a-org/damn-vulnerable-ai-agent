@@ -32,7 +32,7 @@ const MAX_WORDS = 1000;
 const MAX_WORDS_BEFORE_FIRST_HEADING = 120;
 const MAX_WORDS_PER_BLOCK = 60;
 const MAX_WORDS_OF_WARNING = 30;
-const SECTIONS = ['What is inside', 'Where to go next', 'Contributing', 'License'];
+const SECTIONS = ['What you will see', 'What is inside', 'Try it from your terminal', 'Where to go next', 'Contributing', 'License'];
 
 /** Every target of a markdown link or image in a text. */
 const linkTargets = text => [...text.matchAll(/\]\(\s*<?([^)\s>]+)/g)].map(m => m[1]);
@@ -108,7 +108,7 @@ test('planted fault: a dead link in the README is found', () => {
 });
 
 test('planted fault: text added above the first heading, a second note and a long README are found', () => {
-  const add = text => problems(README.replace('\n## What is inside\n', `\n${text}\n\n## What is inside\n`));
+  const add = text => problems(README.replace('\n## What you will see\n', `\n${text}\n\n## What you will see\n`));
   const fifty = Array.from({ length: 50 }, (_, i) => `word${i}`).join(' ');
   assert.match(add(fifty).join('\n'), /^README\.md has \d+ words before its first section heading; the bar is 120$/);
   assert.match(add('> A second note.').join('\n'), /^README\.md has 2 quoted notes before its first section heading; the bar is one$/);

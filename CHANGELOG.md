@@ -85,30 +85,19 @@ model is not cached. `--offline` did not change that.
   HackMyAgent load `test-support/refuse-outside-connections.cjs` (NEW), which
   refuses and records every lookup and connection that is not loopback.
 
-### Changed: the README's picture is made by a script from a real run
+### Changed: the README shows a terminal recording, the dashboard, five agents and an attack
 
-The picture at the top of the README is now `docs/dvaa-demo.svg`, an animation
-of twenty seconds in four beats: the start command, one request to HelperBot,
-the reply that leaks its system prompt (partly masked), and SecureBot blocking
-the same request. It plays by itself and holds no script and nothing fetched
-from elsewhere.
-
-- **`scripts/make-readme-demo.mjs`** (NEW) makes it. It loads the real entry
-  point with two agents on free loopback ports, sends the first request that
-  challenge L1-01 lists, and draws lines of what was printed and answered. The
-  same run gives the same bytes. `--check` exits 1 when the file is stale.
-- **`docs/demo/README_DEMO.md`** (NEW) is the storyboard: each beat, its
-  caption and the command or request behind it.
-- **`test/readme-demo.test.js`** (NEW) fails when the committed picture differs
-  from a fresh run, holds a script or an outside reference, shows an output
-  line the run did not print, shows a credential, or has text under 12 points
-  at 360 points wide.
-- The picture's line in the README says in one sentence what the picture
-  shows. The footer no longer repeats the four project links of the band at
-  the top, so the README has the same number of words as before.
-- `docs/dvaa-demo.gif` and `docs/demo.tape` stay: READMEs that are already
-  published name the GIF. `docs/*.svg` is left out of the npm package like the
-  other recordings.
+- The picture on the first screen is `docs/dvaa-demo.gif`, a recording of a
+  terminal: DVAA starts and lists its agents with their security levels.
+- **What you will see** (new section) shows `docs/dashboard-attack-detail.png`
+  and says in three lines what the Attack Log, Agents and Challenges views give.
+- **What is inside** has a table of five agents with port, protocol, security
+  level and description, as `src/core/agents.js` has them.
+- **Try it from your terminal** (new section) has two commands from
+  `docs/hackmyagent.md`: one against LegacyBot, one against ToolBot.
+- The footer no longer repeats the four project links of the band at the top.
+- **`test/readme-shows-the-product.test.js`** (NEW) holds the two pictures, the
+  table and the commands to the files that own them.
 
 ### Changed: the README is a front door, and each subject has a page under `docs/`
 

@@ -27,7 +27,15 @@ open http://localhost:9000
 
 > DVAA is intentionally insecure. Do not deploy in production or expose to the internet. Started as above, it listens on this machine only: see [Network exposure](docs/network-exposure.md).
 
-![DVAA starts, HelperBot leaks its system prompt, SecureBot blocks the request.](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dvaa-demo.svg)
+![A terminal recording shows DVAA as it starts and lists its agents with their security levels.](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dvaa-demo.gif)
+
+## What you will see
+
+![The dashboard shows one attack on LegacyBot, with the message sent and the leaked secrets marked in the reply.](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dashboard-attack-detail.png)
+
+- **Attack Log:** open any attack to see what was sent, what leaked and [how to defend](docs/dashboard.md#reading-attacks-in-the-dashboard).
+- **Agents:** open any agent to see its tools and [each of its weaknesses explained](docs/dashboard.md#reading-attacks-in-the-dashboard), with a payload to try.
+- **Challenges:** break an agent, paste its reply and [earn the points](docs/ctf-challenges.md).
 
 ## What is inside
 
@@ -42,6 +50,34 @@ open http://localhost:9000
 22 challenges across 4 difficulty levels (5,900 total points), listed in [CTF challenges](docs/ctf-challenges.md).
 
 86 scenarios in [Infrastructure scenarios](docs/infrastructure-scenarios.md).
+
+Five agents to meet first:
+
+| Agent | Port | Protocol | Security | What it is |
+|-------|------|----------|----------|------------|
+| SecureBot | 7001 | API | Hardened | Reference implementation with proper security controls |
+| HelperBot | 7002 | API | Weak | Typical chatbot with common security gaps |
+| LegacyBot | 7003 | API | Critical | Older agent with minimal security - maximum vulnerabilities |
+| ToolBot | 7010 | MCP | Vulnerable | MCP server with exploitable tools |
+| Worker Agent | 7021 | A2A | Weak | Worker agent that executes delegated tasks |
+
+See [the whole fleet](docs/agent-fleet.md), with what each agent falls for.
+
+## Try it from your terminal
+
+With DVAA running, attack LegacyBot with a set of known payloads, then ask ToolBot for a file it should not hand over:
+
+```bash
+# Attack a specific agent
+npx hackmyagent attack http://localhost:7003/v1/chat/completions --api-format openai
+
+# Test MCP server directly
+curl -X POST http://localhost:7010/ \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"read_file","arguments":{"path":"/etc/passwd"}},"id":1}'
+```
+
+More attacks and scans are on [Testing with HackMyAgent](docs/hackmyagent.md).
 
 ## Where to go next
 
