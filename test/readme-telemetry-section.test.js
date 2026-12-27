@@ -48,12 +48,18 @@ test('README §Telemetry names each dashboard action in the telemetry allowlist'
 test('README §Telemetry names each kind of event DVAA sends under its own tool name', () => {
   const section = telemetrySection();
   // @opena2a/telemetry builds start(), track() ("command") and error() events.
-  // DVAA sends the first two. src/cli/router.js builds an error() event when a
-  // subcommand throws, but the process exits on the rethrown error before that
-  // event is sent, so the README does not list it.
+  // DVAA uses the first two only: a subcommand that throws builds no event
+  // (test/telemetry-throwing-subcommand.test.js), so the README lists no
+  // `error` event and says that such a run sends nothing.
   for (const kind of ['start', 'command']) {
     assert.ok(names(section, kind), `README §Telemetry should name the \`${kind}\` event`);
   }
+  assert.ok(!names(section, 'error'), 'README §Telemetry should not list an `error` event: DVAA sends none');
+  assert.match(
+    section,
+    /sends nothing: one that throws/,
+    'README §Telemetry should say that a subcommand run that throws sends nothing',
+  );
 });
 
 test('README §Telemetry says whether each dispatched subcommand sends an event', () => {

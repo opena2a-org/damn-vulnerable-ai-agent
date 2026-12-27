@@ -54,13 +54,9 @@ export async function dispatch(argv) {
   // on every status check).
   const trackable = name !== 'telemetry';
   const startedAt = trackable ? Date.now() : 0;
-  let exitCode = 0;
-  try {
-    exitCode = await cmd.run(rest);
-  } catch (err) {
-    if (trackable) tele.error(name, err?.code || err?.name || 'UNKNOWN');
-    throw err;
-  }
+  // A subcommand that throws reports no event: the error propagates from here
+  // and ends the process, so nothing below runs. README §Telemetry says so.
+  const exitCode = await cmd.run(rest);
   if (trackable) {
     void tele.track(name, {
       // Exit 1 = scenario triggered (dvaa's job is to demonstrate the
