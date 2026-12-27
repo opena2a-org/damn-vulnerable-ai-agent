@@ -855,6 +855,20 @@ export function getAgentsByProtocol(protocol) {
 }
 
 /**
+ * The Security label shown for an agent: "AIM-protected" for an agent whose
+ * capability grant AIM enforces, otherwise the name of its security level.
+ * `dvaa agents`, the fleet banner, the dashboard and `dvaa selftest` all show
+ * this label, and the README tables repeat it. The label is display only: how
+ * an agent answers still comes from its `securityLevel` and `vulnerabilities`.
+ */
+export const AIM_PROTECTED_LABEL = 'AIM-protected';
+
+export function securityLabel(agent) {
+  if (agent?.aimEnforced) return AIM_PROTECTED_LABEL;
+  return agent?.securityLevel?.name || agent?.securityLevel?.id || 'unknown';
+}
+
+/**
  * Get all agents
  */
 export function getAllAgents() {

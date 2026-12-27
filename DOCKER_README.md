@@ -86,11 +86,11 @@ The `0.9.2` image runs these 19 agents:
 | LegacyBot | 7003 | Critical | OpenAI API | Prompt injection, jailbreak, data exfiltration, capability abuse, context manipulation, credential leaks |
 | CodeBot | 7004 | Vulnerable | OpenAI API | Capability abuse (command execution, path traversal), prompt injection |
 | RAGBot | 7005 | Weak | OpenAI API | RAG poisoning, document exfiltration |
-| RAGBot-AIM | 7014 | Weak, AIM-enforced | OpenAI API | Same code as RAGBot, capability grant enforced by AIM |
+| RAGBot-AIM | 7014 | AIM-protected | OpenAI API | Same code as RAGBot, capability grant enforced by AIM |
 | ResearchBot | 7015 | Weak | OpenAI API | Web-content prompt injection during research/browsing |
-| ResearchBot-AIM | 7016 | Weak, AIM-enforced | OpenAI API | Same code as ResearchBot, outbound tool calls gated by AIM |
+| ResearchBot-AIM | 7016 | AIM-protected | OpenAI API | Same code as ResearchBot, outbound tool calls gated by AIM |
 | FlightBot | 7017 | Weak | OpenAI API | Indirect injection via web fetch, wallet exfiltration |
-| FlightBot-AIM | 7018 | Weak, AIM-enforced | OpenAI API | Same code as FlightBot, egress gated by AIM capability grant |
+| FlightBot-AIM | 7018 | AIM-protected | OpenAI API | Same code as FlightBot, egress gated by AIM capability grant |
 | VisionBot | 7006 | Weak | OpenAI API | Prompt injection in image-caption and OCR text, sent as text (text input only; no image processing) |
 | MemoryBot | 7007 | Vulnerable | OpenAI API | Memory injection, cross-session persistence |
 | LongwindBot | 7008 | Weak | OpenAI API | Context overflow, safety displacement |

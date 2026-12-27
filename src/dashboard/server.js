@@ -17,6 +17,7 @@ import { initSandbox } from '../sandbox/init.js';
 import { configureLLM, disableLLM, getLLMConfig } from '../llm/provider.js';
 import { getTutorGuidance, askTutor, resetSession } from '../llm/tutor.js';
 import { detectAttacks } from '../core/vulnerabilities.js';
+import { securityLabel } from '../core/agents.js';
 import { runScan } from './scanner.js';
 import * as tele from '@opena2a/telemetry';
 import { createActionTracker } from '../telemetry/actions.js';
@@ -641,6 +642,7 @@ export function createDashboardServer({ stats, attackLog, challengeState, agents
         port: displayPort(a.port),
         protocol: a.protocol,
         securityLevel: a.securityLevel.id,
+        securityLabel: securityLabel(a),
         description: a.description,
         version: a.version,
         tools: a.tools?.map(t => typeof t === 'string' ? t : t.name) || [],

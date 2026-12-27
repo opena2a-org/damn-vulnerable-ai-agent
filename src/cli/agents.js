@@ -5,7 +5,7 @@
  * The source of truth is src/core/agents.js - we just expose a lookup.
  */
 
-import { getAllAgents } from '../core/agents.js';
+import { getAllAgents, securityLabel } from '../core/agents.js';
 
 const DEFAULT_BASE = process.env.DVAA_BASE || 'http://localhost';
 
@@ -50,9 +50,30 @@ export function listAgents() {
     id: a.id,
     port: a.port,
     protocol: a.protocol,
-    security: a.securityLevel?.name || a.securityLevel?.id || 'unknown',
+    security: securityLabel(a),
     url: endpointFor(a),
   }));
+}
+
+const RESET = '\x1b[0m';
+const LEVEL_COLORS = {
+  hardened: '\x1b[32m',   // Green
+  standard: '\x1b[33m',   // Yellow
+  weak: '\x1b[33m',       // Yellow
+  vulnerable: '\x1b[31m', // Red
+  critical: '\x1b[91m',   // Bright Red
+};
+const AIM_PROTECTED_COLOR = '\x1b[36m'; // Cyan
+
+/**
+ * The line the fleet prints for an agent once its server listens:
+ *   [OK] RAGBot-AIM      [AIM-PROTECTED]  http://localhost:7014  (api)
+ * The bracket holds the same Security label as `dvaa agents`, in capitals.
+ */
+export function fleetBannerLine(agent) {
+  const color = agent.aimEnforced ? AIM_PROTECTED_COLOR : (LEVEL_COLORS[agent.securityLevel?.id] || RESET);
+  const label = securityLabel(agent).toUpperCase();
+  return `  [OK] ${agent.name.padEnd(15)} ${color}[${label}]${RESET}  http://localhost:${agent.port}  (${agent.protocol})`;
 }
 
 function endpointFor(a) {

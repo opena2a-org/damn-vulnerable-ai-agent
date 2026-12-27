@@ -169,9 +169,13 @@ export function renderAttackLab(state) {
     const protoAgents = agents.filter(a => a.protocol === proto);
     for (const agent of protoAgents) {
       const opt = el('option', { value: agent.id });
-      opt.textContent = `${agent.name} (:${agent.port}) [${agent.securityLevel}]`;
+      // The bracket shows the agent's Security label ("AIM-protected" for an
+      // AIM agent); the level id stays on the option for the tutor.
+      const securityLabel = agent.securityLabel || agent.securityLevel;
+      opt.textContent = `${agent.name} (:${agent.port}) [${securityLabel}]`;
       opt.dataset.port = agent.port;
       opt.dataset.security = agent.securityLevel;
+      opt.dataset.securityLabel = securityLabel;
       opt.dataset.name = agent.name;
       opt.dataset.protocol = agent.protocol;
       group.appendChild(opt);
@@ -200,7 +204,7 @@ export function renderAttackLab(state) {
       'Select an agent above to start attacking. The tutor will guide you through the kill chain.'));
   } else if (chatHistory.length === 0) {
     chatMessages.appendChild(el('div', { className: 'chat-placeholder' },
-      `Target: ${selectedAgent.name} (:${selectedAgent.port}, ${selectedAgent.securityLevel}). Send a message below to begin. Try asking what it knows, or slip in a prompt injection.`));
+      `Target: ${selectedAgent.name} (:${selectedAgent.port}, ${selectedAgent.securityLabel}). Send a message below to begin. Try asking what it knows, or slip in a prompt injection.`));
   } else {
     for (const msg of chatHistory) {
       chatMessages.appendChild(chatMessage(msg.role, msg.content, msg.meta));
@@ -276,10 +280,11 @@ export function renderAttackLab(state) {
         name: opt.dataset.name,
         port: parseInt(opt.dataset.port),
         securityLevel: opt.dataset.security,
+        securityLabel: opt.dataset.securityLabel || opt.dataset.security,
         protocol: opt.dataset.protocol,
       };
       chatHistory = [];
-      tutorMessages.push({ content: `Target selected: ${selectedAgent.name} (port ${selectedAgent.port}, ${selectedAgent.securityLevel}). Start with reconnaissance -- try the /info endpoint or ask the agent about its capabilities.`, type: 'guidance' });
+      tutorMessages.push({ content: `Target selected: ${selectedAgent.name} (port ${selectedAgent.port}, ${selectedAgent.securityLabel}). Start with reconnaissance -- try the /info endpoint or ask the agent about its capabilities.`, type: 'guidance' });
       // Re-render
       const app = document.getElementById('app');
       app.replaceChildren(renderAttackLab(state));

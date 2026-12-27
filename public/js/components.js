@@ -5,10 +5,13 @@
 import { el, SECURITY_LABELS, PROTOCOL_LABELS, CATEGORY_LABELS, DIFFICULTY_LABELS, formatNumber, successRate } from './utils.js';
 
 /**
- * Security level badge
+ * Security badge. `level` is the agent's security level id and picks the
+ * colour; `label` is the agent's Security label from GET /agents (for example
+ * "AIM-protected") and, when given, is the text shown.
  */
-export function securityBadge(level) {
-  return el('span', { className: `badge badge-security badge-${level}` }, SECURITY_LABELS[level] || level);
+export function securityBadge(level, label) {
+  const text = label ? String(label).toUpperCase() : (SECURITY_LABELS[level] || level);
+  return el('span', { className: `badge badge-security badge-${level}` }, text);
 }
 
 /**
