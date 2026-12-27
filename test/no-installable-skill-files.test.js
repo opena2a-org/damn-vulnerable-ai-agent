@@ -28,6 +28,12 @@ const GIT_LOCAL_ENV_VARS = [
 const ENV_WITHOUT_GIT_LOCALS = { ...process.env };
 for (const name of GIT_LOCAL_ENV_VARS) delete ENV_WITHOUT_GIT_LOCALS[name];
 const GIT_OPTIONS = { env: ENV_WITHOUT_GIT_LOCALS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
+// Keep results independent of the developer's global line-ending configuration.
+const GIT_LINE_ENDING_OPTIONS = ['-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false'];
+
+function git(args, options) {
+  return execFileSync('git', [...GIT_LINE_ENDING_OPTIONS, ...args], options);
+}
 
 const PLANTED = {
   'SKILL.md': '---\nname: a\ndescription: b\n---\n# A\n',
@@ -44,8 +50,8 @@ function findInstallableSkillFiles(root, env) {
   let insideWorkTree;
   let listed;
   try {
-    insideWorkTree = execFileSync('git', ['-C', root, 'rev-parse', '--is-inside-work-tree'], options).trim();
-    listed = execFileSync('git', ['-C', root, 'ls-files', '-z'], options);
+    insideWorkTree = git(['-C', root, 'rev-parse', '--is-inside-work-tree'], options).trim();
+    listed = git(['-C', root, 'ls-files', '-z'], options);
   } catch (err) {
     throw new Error(`git could not list the tracked files under ${root}, and this check never skips: ${err.message}`);
   }
@@ -67,7 +73,7 @@ function findInstallableSkillFiles(root, env) {
 }
 
 test('no tracked file named SKILL.md opens with a front-matter block', () => {
-  const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { ...GIT_OPTIONS, cwd: HERE }).trim();
+  const root = git(['rev-parse', '--show-toplevel'], { ...GIT_OPTIONS, cwd: HERE }).trim();
   const { violations } = findInstallableSkillFiles(root, ENV_WITHOUT_GIT_LOCALS);
   assert.deepEqual(
     violations,
@@ -79,12 +85,12 @@ test('no tracked file named SKILL.md opens with a front-matter block', () => {
 test('a tracked file named SKILL.md in any letter case that opens with a front-matter delimiter is reported', () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-front-matter-')));
   try {
-    execFileSync('git', ['-C', dir, 'init', '-q'], GIT_OPTIONS);
+    git(['-C', dir, 'init', '-q'], GIT_OPTIONS);
     for (const [file, content] of Object.entries(PLANTED)) {
       fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
       fs.writeFileSync(path.join(dir, file), content);
     }
-    execFileSync('git', ['-C', dir, 'add', '--', ...Object.keys(PLANTED)], GIT_OPTIONS);
+    git(['-C', dir, 'add', '--', ...Object.keys(PLANTED)], GIT_OPTIONS);
     const { selected, violations } = findInstallableSkillFiles(dir, ENV_WITHOUT_GIT_LOCALS);
     assert.deepEqual(selected, ['SKILL.md', 'a/skill.md', 'b/Skill.Md', 'c/SKILL.md', 'f/SKILL.md']);
     assert.deepEqual(violations, ['SKILL.md', 'a/skill.md', 'b/Skill.Md', 'f/SKILL.md']);
