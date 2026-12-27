@@ -440,7 +440,9 @@ These scenarios demonstrate real-world kill chains combining multiple ATM techni
 
 ## Telemetry
 
-DVAA sends usage events to the OpenA2A Registry and reads nothing from it; nothing comes back to the tool.
+DVAA's telemetry sends usage events to the OpenA2A Registry and reads nothing from it; nothing comes back to the tool on that channel.
+
+Telemetry is not the only path to the Registry. The arguments of `dvaa hma` go to HackMyAgent unchanged, and some of its subcommands read from the Registry: `dvaa hma check <package>` looks up the package's trust data there, unless it is given `--no-registry`. That lookup is not telemetry, so the opt-outs below do not turn it off.
 
 - **Sent**, to the OpenA2A Registry (`api.oa2a.org`):
   - One `command` event per run of a CLI subcommand (`agents`, `health`, `attack`, `logs`, `scan`, `benchmark`, `hma`, `chat`) that returns an exit code, a non-zero one included, such as `dvaa health` exiting 1 when no dashboard is running. A run that ends before its subcommand returns sends nothing: one that throws, and one that exits at once on an error, such as `dvaa logs` with no dashboard running, `dvaa chat` with no agent running or `dvaa scan` with a scenario that does not exist. DVAA builds no event for such a run, so `OPENA2A_TELEMETRY_DEBUG=print` shows none from `dvaa` either. `dvaa telemetry`, `dvaa selftest`, `dvaa --help` and `dvaa --version` send nothing. `dvaa demo` turns telemetry off for its own run unless `OPENA2A_TELEMETRY` is already set; when it is set and on, `demo` reports like the other subcommands, and the scoped server that `demo flight` or `demo repo` starts always runs with telemetry off, so it sends no `start` event.
