@@ -117,7 +117,10 @@ test('the help and the start-up line list what --offline turns off', () => {
   const lines = help.split('\n');
   const from = lines.findIndex(l => l.startsWith('  --offline'));
   const block = lines.slice(from, lines.findIndex(l => l.startsWith('  --team')));
-  assert.equal(block.length, OFFLINE_TURNS_OFF.length + 4);
+  // The flag's line, the list, the loopback line, and four lines on the flag
+  // before a command: telemetry for every command, static checks for benchmark.
+  assert.equal(block.length, OFFLINE_TURNS_OFF.length + 6);
+  assert.match(block.join('\n'), /benchmark then also runs\s+static checks only and downloads no model from huggingface\.co\./);
   assert.ok(block.every(l => l.length <= 79), 'the --offline help fits the terminal');
 });
 

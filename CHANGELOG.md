@@ -4,6 +4,27 @@
 
 The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
 
+### Changed: `dvaa benchmark` with `--offline` runs static checks only
+
+`dvaa benchmark` starts the bundled HackMyAgent, whose default scan adds a
+semantic pass that downloads a classifier model from huggingface.co when the
+model is not cached. `--offline` did not change that.
+
+- With `--offline`, before the command word (`dvaa --offline benchmark`) or
+  after it (`dvaa benchmark --offline`), HackMyAgent now gets `--static-only`,
+  which leaves the semantic pass out.
+- One line of the output says so: on stdout before the report, or on stderr
+  with `--json`, so stdout stays one JSON document.
+- Without `--offline` the command runs as before.
+- `dvaa --help`, `dvaa benchmark --help`, `docs/cli.md` and the offline section
+  of `docs/aim-protected-agent.md` say what the flag does to `benchmark`, and
+  that it does not change what any other command connects to.
+- `src/cli/entry.js` and `src/cli/router.js` tell a command whether `--offline`
+  came before the command word; `benchmark` is the one command that reads it.
+- Tests: `test/cli-benchmark-offline.test.js` (NEW). Its runs of the bundled
+  HackMyAgent load `test-support/refuse-outside-connections.cjs` (NEW), which
+  refuses and records every lookup and connection that is not loopback.
+
 ### Changed: the README's picture is made by a script from a real run
 
 The picture at the top of the README is now `docs/dvaa-demo.svg`, an animation

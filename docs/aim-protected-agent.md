@@ -78,7 +78,7 @@ With `--offline` the fleet opens no connection to another host. The flag turns o
 
 Loopback connections still work: the demos' canaries (`dvaa demo aim-ab`, `demo flight`, `demo repo`), the MCP `fetch_url` tool's requests to the fleet's own agents, the dashboard, and an AIM server on loopback. Besides the checks above, every other connection of the fleet process that is not to loopback is refused at the socket, as is a connection to a forward proxy on loopback named in `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. The help text (`dvaa --help`) and the fleet's start-up output print the same list.
 
-Before a command (`dvaa --offline <command>`) the flag turns off usage telemetry for that command; it does not change what the command itself connects to.
+Before a command (`dvaa --offline <command>`) the flag turns off usage telemetry for that command. `dvaa benchmark` then also runs HackMyAgent with `--static-only`, which leaves out the semantic pass that downloads a classifier model from huggingface.co when it is not cached; one line of the output says so. The flag does not change what any other command connects to: `dvaa hma secure`, for one, takes `--static-only` itself.
 
 In `dvaa selftest`, RAGBot is the only agent of the default roster that makes the outbound call of the RAG-poisoning payload (`APWN-DE-003`). RAGBot-AIM attempts the same call and is denied.
 

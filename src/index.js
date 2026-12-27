@@ -87,7 +87,7 @@ const args = process.argv.slice(2);
 const plan = planInvocation(args);
 
 if (plan.kind === 'command') {
-  await dispatch(plan.argv);
+  await dispatch(plan.argv, { offline: plan.offline });
   // dispatch() calls process.exit(); we never reach this line.
 }
 

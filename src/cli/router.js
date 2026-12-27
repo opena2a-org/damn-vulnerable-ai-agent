@@ -44,7 +44,12 @@ export function listCommands() {
     .map(([name, cmd]) => ({ name, summary: cmd.summary }));
 }
 
-export async function dispatch(argv) {
+/**
+ * `offline` is true when --offline came before the command word
+ * (`dvaa --offline benchmark`), where the command's own argv does not hold it.
+ * Each command receives it as `run(argv, { offline })`.
+ */
+export async function dispatch(argv, { offline = false } = {}) {
   const [name, ...rest] = argv;
   const cmd = COMMANDS[name];
   if (!cmd || !cmd.run) return false;
@@ -56,7 +61,7 @@ export async function dispatch(argv) {
   const startedAt = trackable ? Date.now() : 0;
   // A subcommand that throws reports no event: the error propagates from here
   // and ends the process, so nothing below runs. docs/telemetry.md says so.
-  const exitCode = await cmd.run(rest);
+  const exitCode = await cmd.run(rest, { offline });
   if (trackable) {
     void tele.track(name, {
       // Exit 1 = scenario triggered (dvaa's job is to demonstrate the

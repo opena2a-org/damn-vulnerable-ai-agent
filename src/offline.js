@@ -173,7 +173,9 @@ export function offlineHelpLines() {
     ...OFFLINE_TURNS_OFF.map(item => `${pad}- ${item}`),
     `${pad}${OFFLINE_KEEPS}`,
     `${pad}Before a command (dvaa ${OFFLINE_FLAG} <command>) it turns off`,
-    `${pad}usage telemetry for that command.`,
+    `${pad}usage telemetry for that command. benchmark then also runs`,
+    `${pad}static checks only and downloads no model from huggingface.co.`,
+    `${pad}Other commands connect as they do without the flag.`,
   ].join('\n');
 }
 

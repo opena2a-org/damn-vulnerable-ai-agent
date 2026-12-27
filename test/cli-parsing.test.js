@@ -153,7 +153,9 @@ test('a missing option value and an extra positional are errors', () => {
 // ---- entry routing (pure: nothing here can start a fleet) ------------------
 
 test('planInvocation: --offline before a command runs the command', () => {
-  assert.deepEqual(planInvocation(['--offline', 'agents', '--json']), { kind: 'command', argv: ['agents', '--json'] });
+  assert.deepEqual(planInvocation(['--offline', 'agents', '--json']), { kind: 'command', argv: ['agents', '--json'], offline: true });
+  // After the command word the switch stays in the command's own argv.
+  assert.deepEqual(planInvocation(['agents', '--offline']), { kind: 'command', argv: ['agents', '--offline'], offline: false });
   assert.deepEqual(planInvocation(['--offline', 'selftest', '--json']), { kind: 'selftest', argv: ['--json'], alias: false });
 });
 
