@@ -399,7 +399,9 @@ test('the Settings privacy panel states the telemetry default and its real opt-o
   assert.doesNotMatch(text, /No telemetry/i);
   assert.doesNotMatch(text, /offline by default/i);
   assert.doesNotMatch(text, /No network calls/i);
-  assert.match(text, /telemetry is on by default/i);
+  assert.match(text, /Usage telemetry is on by default/);
+  assert.doesNotMatch(text, /anonymous/i);
+  assert.match(text, /install ID that identifies the machine/);
   for (const optOut of ['--offline', 'OPENA2A_TELEMETRY=off', 'dvaa telemetry off']) {
     assert.ok(text.includes(optOut), `names the opt-out ${optOut}`);
   }

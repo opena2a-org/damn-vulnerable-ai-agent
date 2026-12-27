@@ -9,9 +9,10 @@ import { configureLLM, disableLLM } from '../api.js';
 // src/telemetry/actions.js (dashboard actions), src/llm/provider.js (BYOK),
 // src/web-fetch.js, src/aim-cloud-reporter.js, README "Telemetry".
 const PRIVACY_FACTS = [
-  'Anonymous usage telemetry is on by default. DVAA sends the OpenA2A Registry the tool name and version, '
+  'Usage telemetry is on by default. DVAA sends the OpenA2A Registry the tool name and version, '
     + 'the command or dashboard action name (for example lab-chat or lab-scan), success and duration for CLI commands, '
-    + 'the platform, the Node.js major version, and a stable per-machine install ID. '
+    + 'the platform, the Node.js major version, and a persistent install ID that identifies the machine DVAA runs on, '
+    + 'so the data is personal data. '
     + 'It never includes payloads, prompts, responses, file contents or API keys.',
   'To turn telemetry off, start the server with --offline (for example dvaa --api --offline), '
     + 'set OPENA2A_TELEMETRY=off in the server environment (Docker: docker run -e OPENA2A_TELEMETRY=off ...), '

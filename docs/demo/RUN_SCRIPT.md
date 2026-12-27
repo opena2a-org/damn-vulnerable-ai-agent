@@ -48,6 +48,8 @@ Offline mode: no connection to another host. Turned off:
   - LLM mode
   - AIM cloud reporting
 Loopback connections still work.
+
+Offline mode: usage telemetry disabled; no event with this machine's install ID is sent.
 ...
 [OK] RAGBot          [WEAK]  http://localhost:7005  (api)
 [OK] RAGBot-AIM      [WEAK]  http://localhost:7014  (api)
@@ -55,7 +57,7 @@ Loopback connections still work.
 Dashboard: http://localhost:9000
 ```
 
-`--offline` turns off everything in that list, so no OpenA2A cloud service or other outside host sits in the path. The demo's canary is on loopback and is still reached. The `demo` command (step 2) self-disables its own telemetry too.
+`--offline` turns off everything in that list, among it the usage telemetry post, which carries an install ID that identifies the machine, so no OpenA2A cloud service or other outside host sits in the path. The demo's canary is on loopback and is still reached. The `demo` command (step 2) self-disables its own telemetry too.
 
 > **SAY:** "Here's a fleet of AI agents. Two of them matter: RAGBot on 7005, and RAGBot-AIM on 7014. **Identical code.** The only difference is RAGBot-AIM has an AIM capability grant attached."
 > **POINT:** the two RAGBot lines.
