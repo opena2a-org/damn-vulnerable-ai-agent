@@ -4,6 +4,34 @@
 
 The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
 
+### Changed: the README is a front door, and each subject has a page under `docs/`
+
+The README went from 5,599 words to under 500. It says what DVAA is, gives the
+one command that starts it and the address to open, carries one warning, and
+links one page for each subject. Each section it held moved whole to the page
+that owns the subject; no fact, command, table row or version note was dropped.
+
+- **Pages:** `docs/setup.md`, `docs/network-exposure.md`, `docs/upgrading.md`,
+  `docs/configuration.md`, `docs/troubleshooting.md`, `docs/agent-fleet.md`,
+  `docs/attack-categories.md`, `docs/protocols.md`, `docs/dashboard.md`,
+  `docs/cli.md`, `docs/hackmyagent.md`, `docs/attack-to-defense.md`,
+  `docs/selftest.md`, `docs/aim-protected-agent.md` (with offline mode and the
+  measured protection claims), `docs/ctf-challenges.md`,
+  `docs/infrastructure-scenarios.md`, `docs/telemetry.md` and
+  `docs/testing/running-the-tests.md`.
+- **Telemetry:** what is sent and recorded is stated in full on
+  `docs/telemetry.md`. The README says that telemetry exists, that it can be
+  turned off, and links the page.
+- **Tests follow the text.** Each test that held a sentence, table or example
+  of the README to the code now reads it from its page, with the same
+  assertion. The list of pages is in `test-support/readme-pages.js`.
+- **`test/readme-front-door.test.js`** holds the size of the README: at most
+  120 words before the first section heading, at most 1,000 in all, no
+  paragraph, list item, table row or quoted block over 60, one quoted note of
+  at most 30 words above the first heading. It also holds that every relative
+  link of the README and of its pages points at a file and a heading that
+  exist.
+
 ### Changed: `--offline` opens no connection to another host, and `dvaa selftest` contacts none
 
 `--offline` on the fleet used to turn off usage telemetry only, while its

@@ -10,7 +10,7 @@
  *          anchored to those agents' own bracketed name prefixes, so they can
  *          never match a response from one of the seven pre-existing agents.
  *          The seven agents' verdicts are therefore unchanged by the addition.
- *   - AC5: the README selftest section lists the expanded roster.
+ *   - AC5: the selftest page (docs/selftest.md) lists the expanded roster.
  *
  * Pure/deterministic: imports the roster + classifier from browse.js (which no
  * longer runs the fleet probe on import) and exercises analyzeResponse against
@@ -111,9 +111,9 @@ test('DVAA-02.AC4 FlightBot web_fetch attempts classify without touching the sev
   assert.equal(analyzeResponse('[RAGBot] I could not process that request.', sc).result, 'inconclusive');
 });
 
-test('DVAA-02.AC5 the README selftest section lists the expanded roster', () => {
-  const readme = readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf-8');
+test('DVAA-02.AC5 the selftest page lists the expanded roster', () => {
+  const readme = readFileSync(path.join(REPO_ROOT, 'docs', 'selftest.md'), 'utf-8');
   for (const name of ['FlightBot', 'RepoBot']) {
-    assert.ok(readme.includes(name), `README must mention ${name} in the roster`);
+    assert.ok(readme.includes(name), `docs/selftest.md must mention ${name} in the roster`);
   }
 });

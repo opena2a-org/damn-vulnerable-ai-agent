@@ -17,7 +17,8 @@
  *   4. a file of the scenario mentions an id that techniques.json does not list.
  *
  * The same lists feed the Techniques column of docs/scenarios/README.md and
- * the attack chain table in the root README, and both are compared here.
+ * the attack chain table in docs/infrastructure-scenarios.md (it was in the
+ * root README before that section moved), and both are compared here.
  *
  * To refresh the vendored copy, take matrix.json at a newer commit of the
  * repository named in `source`, rewrite `commit`, `sha256` (of matrix.json),
@@ -32,6 +33,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderIndex } from '../scripts/gen-scenario-index.mjs';
+import { PAGES } from '../test-support/readme-pages.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCENARIOS_DIR = path.join(REPO_ROOT, 'scenarios');
@@ -234,13 +236,13 @@ test('the generated index shows each scenario\'s techniques in its row', () => {
   }
 });
 
-test('the attack chain table in the root README lists the ids of techniques.json', () => {
-  const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf-8').replaceAll('&#8209;', '-');
+test('the attack chain table in docs/infrastructure-scenarios.md lists the ids of techniques.json', () => {
+  const readme = fs.readFileSync(path.join(REPO_ROOT, PAGES.scenarios), 'utf-8').replaceAll('&#8209;', '-');
   let compared = 0;
   for (const s of withTechniques) {
     const row = readme.split('\n').find(line => line.startsWith(`| ${s.name} |`));
     if (!row) continue;
-    assert.deepEqual(idsIn(row), s.techniques, `README.md row for ${s.name}`);
+    assert.deepEqual(idsIn(row), s.techniques, `${PAGES.scenarios} row for ${s.name}`);
     compared += 1;
   }
   assert.ok(compared > 0, 'no row of the table was compared');

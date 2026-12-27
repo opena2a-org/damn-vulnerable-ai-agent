@@ -5,7 +5,7 @@
  * The dashboard server counts a scan or fix under DVAA's own `lab-scan` or
  * `lab-fix` action, so it asks runScan for `hmaTelemetryOff: true` and every
  * HackMyAgent child behind the request runs with OPENA2A_TELEMETRY=off.
- * `dvaa scan` asks for nothing: README §Telemetry lists it among the runs that
+ * `dvaa scan` asks for nothing: docs/telemetry.md lists it among the runs that
  * send HackMyAgent's own events, so every child it starts receives the
  * parent's OPENA2A_TELEMETRY as it is, unset included. The one exception is
  * DO_NOT_TRACK: with it set the CLI turns OPENA2A_TELEMETRY off for itself

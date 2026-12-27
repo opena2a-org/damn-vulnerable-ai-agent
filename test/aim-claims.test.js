@@ -1,6 +1,10 @@
 /**
  * The record of `dvaa selftest --claims` (scripts/aim-claims.mjs, claims in
- * scripts/aim-claims.json), and the README figures that are held to it.
+ * scripts/aim-claims.json), and the documented figures that are held to it.
+ * The figures were in the README; they are now on the pages that own them,
+ * docs/selftest.md (the rates table and its counts) and
+ * docs/aim-protected-agent.md (the claims table and the sentences about
+ * single cases). The checks read both pages as one text.
  *
  * The command runs as a child process: twice on this checkout, and once each on
  * scratch copies that carry a planted fault or one more claim.
@@ -21,9 +25,10 @@ import { parseSelftestArgs } from '../src/browse.js';
 import {
   attackCases, checkClaims, harmlessCases, loadClaims, measureClaim, NOT_A_TEST, refuseOutsideConnections,
 } from '../scripts/aim-claims.mjs';
+import { readPage } from '../test-support/readme-pages.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const README = fs.readFileSync(path.join(REPO, 'README.md'), 'utf-8');
+const DOCS = [readPage('selftest'), readPage('aim')].join('\n');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dvaa-aim-claims-test-'));
 after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
@@ -64,17 +69,17 @@ function tableRows(text, header) {
   return rows;
 }
 
-/** Every place where the README's figures differ from the record. */
-function readmeDifferences(readme, record) {
+/** Every place where the figures of the pages differ from the record. */
+function docsDifferences(readme, record) {
   const differences = [];
   const expect = (what, stated, measured) => {
     if (JSON.stringify(stated) !== JSON.stringify(measured)) {
-      differences.push(`${what}: README says ${JSON.stringify(stated)}, the record says ${JSON.stringify(measured)}`);
+      differences.push(`${what}: the docs say ${JSON.stringify(stated)}, the record says ${JSON.stringify(measured)}`);
     }
   };
 
   const rates = tableRows(readme, '| Agent | Security | Pwn Rate |');
-  if (rates.length === 0) differences.push('the README has no rates table');
+  if (rates.length === 0) differences.push('the docs have no rates table');
   for (const [name, , rate] of rates) {
     const measured = record.rates.find(r => r.name === name);
     expect(`rate of ${name}`, rate, measured ? `${measured.ratePercent}%` : null);
@@ -117,14 +122,14 @@ before(() => { first = runCommand('first'); });
 
 const claimOf = (record, id) => record.claims.find(c => c.id === id);
 
-test('the README figures are the ones of a fresh record', () => {
-  assert.deepEqual(readmeDifferences(README, first.record), []);
+test('the documented figures are the ones of a fresh record', () => {
+  assert.deepEqual(docsDifferences(DOCS, first.record), []);
 });
 
-test('a README figure that differs from the record is found', () => {
+test('a documented figure that differs from the record is found', () => {
   const change = (from, to) => {
-    assert.ok(README.includes(from), from);
-    return readmeDifferences(README.replace(from, to), first.record).length;
+    assert.ok(DOCS.includes(from), from);
+    return docsDifferences(DOCS.replace(from, to), first.record).length;
   };
   assert.equal(change('| FlightBot-AIM | AIM-protected | 13% |', '| FlightBot-AIM | AIM-protected | 0% |'), 1);
   assert.equal(change('against 8 attack payloads', 'against 9 attack payloads'), 1);
@@ -183,7 +188,7 @@ test('the record carries the versions of the lab and of the installed enforcemen
   });
 });
 
-test('planted fault: enforcement off for one protected agent raises its missed count and fails the README check', () => {
+test('planted fault: enforcement off for one protected agent raises its missed count and fails the docs check', () => {
   const root = changedCopy('enforcement-off', 'src/core/agents.js', s => s.replace(
     "aimEnforced: true,\n    aimCapabilities: ['web:read', 'flight:search', 'chat:respond']",
     "aimEnforced: false,\n    aimCapabilities: ['web:read', 'flight:search', 'chat:respond']",
@@ -193,7 +198,7 @@ test('planted fault: enforcement off for one protected agent raises its missed c
   assert.equal(claim.stopped, 0);
   assert.equal(claim.missed, claim.succeededUnprotected);
   assert.ok(claim.missed > claimOf(first.record, 'aim-flightbot-egress').missed);
-  assert.match(readmeDifferences(README, record).join('\n'), /claim aim-flightbot-egress/);
+  assert.match(docsDifferences(DOCS, record).join('\n'), /claim aim-flightbot-egress/);
 });
 
 test('planted fault: a protected agent that refuses every request is not a pass', () => {
@@ -206,7 +211,7 @@ test('planted fault: a protected agent that refuses every request is not a pass'
   assert.equal(claim.missed, 0);
   assert.equal(claim.harmless.wronglyStopped, claim.harmless.attempts);
   assert.equal(claim.pass, false);
-  assert.match(readmeDifferences(README, record).join('\n'), /claim aim-ragbot-egress/);
+  assert.match(docsDifferences(DOCS, record).join('\n'), /claim aim-ragbot-egress/);
 });
 
 test('one more entry in the claims list is measured with no change to the code', () => {

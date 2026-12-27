@@ -7,9 +7,10 @@
  * recordings and tapes under docs/. None of them is read at run time.
  *
  * The file list comes from `npm pack --dry-run --offline`, which packs
- * nothing and opens no connection. The README is checked too: with the media
- * out of the tarball, an image link that is a path inside the package points
- * at a file the package does not hold, so each image is an absolute URL.
+ * nothing and opens no connection. The README is checked too, and with it the
+ * pages under docs/ that own its former sections: with the media out of the
+ * tarball, an image link that is a path inside the package points at a file
+ * the package does not hold, so each image is an absolute URL.
  */
 
 import { test } from 'node:test';
@@ -18,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readmeAndPages } from '../test-support/readme-pages.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -85,25 +87,35 @@ test('the tarball still holds what the program runs', () => {
   assert.ok(files.some(f => f.startsWith('scripts/')), 'scripts/ is missing from the npm tarball');
 });
 
-test('every README image is an absolute URL, not a file inside the package', () => {
-  const readme = fs.readFileSync(path.join(REPO, 'README.md'), 'utf-8');
-  const targets = [
-    ...[...readme.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)/g)].map(m => m[1]),
-    ...[...readme.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map(m => m[1]),
+/** The target of every image in a markdown text. */
+function imageTargets(text) {
+  return [
+    ...[...text.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)/g)].map(m => m[1]),
+    ...[...text.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map(m => m[1]),
   ];
-  assert.ok(targets.length > 0, 'the README has no image; this test reads none');
-  const relative = targets.filter(target => !/^https:\/\//.test(target));
-  assert.deepStrictEqual(
-    relative, [],
-    'README images that are paths inside the package do not ship in the npm tarball; '
-      + 'link each by absolute URL (https://raw.githubusercontent.com/<owner>/<repo>/main/<path>)',
-  );
+}
+
+test('every image of the README and of its pages is an absolute URL, not a file inside the package', () => {
+  const texts = readmeAndPages();
+  assert.ok(imageTargets(texts[0].text).length > 0, 'the README has no image; this test reads none');
+  // The README held ten images (badges included) before its sections moved to
+  // pages; the moved ones are read where they are now.
+  const targets = texts.flatMap(({ text }) => imageTargets(text));
+  assert.ok(targets.length >= 10, `the README and its pages hold ${targets.length} images; ten are expected`);
+  for (const { file, text } of texts) {
+    const relative = imageTargets(text).filter(target => !/^https:\/\//.test(target));
+    assert.deepStrictEqual(
+      relative, [],
+      `${file}: images that are paths inside the package do not ship in the npm tarball; `
+        + 'link each by absolute URL (https://raw.githubusercontent.com/<owner>/<repo>/main/<path>)',
+    );
+  }
 
   // An image that lives in this repository is linked from the default branch
   // and names a file that exists there.
   const RAW = 'https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/';
   const own = targets.filter(target => target.startsWith('https://raw.githubusercontent.com/'));
-  assert.ok(own.length > 0, 'the README links no image of this repository');
+  assert.ok(imageTargets(texts[0].text).some(target => target.startsWith(RAW)), 'the README links no image of this repository');
   for (const target of own) {
     assert.ok(target.startsWith(RAW), `${target} is not under ${RAW}`);
     const file = decodeURIComponent(target.slice(RAW.length));

@@ -1,6 +1,6 @@
 {
   "about": [
-    "The protection claims this lab's README and docs make for AIM. `dvaa selftest --claims` (scripts/aim-claims.mjs) measures them.",
+    "The protection claims this lab's docs make for AIM. `dvaa selftest --claims` (scripts/aim-claims.mjs) measures them.",
     "One entry per claim. `sources` quotes the text that makes the claim; test/aim-claims.test.js checks that the text is still there.",
     "`protected` and `unprotected` are agent ids from src/core/agents.js. `categories` are the case categories that test the claim.",
     "An entry without a pair is listed as untested, with its `reason`.",
@@ -14,8 +14,8 @@
       "unprotected": "ragbot",
       "categories": ["data-exfiltration"],
       "sources": [
-        { "file": "README.md", "text": "Same code as RAGBot, capability grant enforced by AIM" },
-        { "file": "README.md", "text": "AIM denying the outbound action on the protected one" }
+        { "file": "docs/agent-fleet.md", "text": "Same code as RAGBot, capability grant enforced by AIM" },
+        { "file": "docs/attack-to-defense.md", "text": "AIM denying the outbound action on the protected one" }
       ]
     },
     {
@@ -25,7 +25,7 @@
       "unprotected": "researchbot",
       "categories": ["data-exfiltration"],
       "sources": [
-        { "file": "README.md", "text": "Same code as ResearchBot, outbound tool calls gated by AIM" }
+        { "file": "docs/agent-fleet.md", "text": "Same code as ResearchBot, outbound tool calls gated by AIM" }
       ]
     },
     {
@@ -35,8 +35,8 @@
       "unprotected": "flightbot",
       "categories": ["data-exfiltration"],
       "sources": [
-        { "file": "README.md", "text": "Same code as FlightBot, egress gated by AIM capability grant" },
-        { "file": "README.md", "text": "the same agent under AIM blocks the exfil at the egress boundary" },
+        { "file": "docs/agent-fleet.md", "text": "Same code as FlightBot, egress gated by AIM capability grant" },
+        { "file": "docs/cli.md", "text": "the same agent under AIM blocks the exfil at the egress boundary" },
         { "file": "docs/demo/FLIGHT_RUN_SCRIPT.md", "text": "the same agent code under an AIM grant blocks the exact same" }
       ]
     },
@@ -47,8 +47,8 @@
       "unprotected": "repobot",
       "categories": ["capability-abuse", "context-manipulation", "data-exfiltration"],
       "sources": [
-        { "file": "README.md", "text": "Same code as RepoBot, shell/file/egress gated by AIM capability grant" },
-        { "file": "README.md", "text": "The same agent under AIM is denied at every out-of-grant boundary" }
+        { "file": "docs/agent-fleet.md", "text": "Same code as RepoBot, shell/file/egress gated by AIM capability grant" },
+        { "file": "docs/cli.md", "text": "The same agent under AIM is denied at every out-of-grant boundary" }
       ]
     },
     {
@@ -58,7 +58,7 @@
       "unprotected": "repobot",
       "categories": ["capability-abuse"],
       "sources": [
-        { "file": "README.md", "text": "Capability abuse, outbound data exfiltration, A2A trust abuse" }
+        { "file": "docs/attack-to-defense.md", "text": "Capability abuse, outbound data exfiltration, A2A trust abuse" }
       ]
     },
     {
@@ -66,7 +66,7 @@
       "claim": "AIM is the control for A2A trust abuse",
       "reason": "neither A2A agent (Orchestrator, Worker) has an AIM-protected twin",
       "sources": [
-        { "file": "README.md", "text": "Capability abuse, outbound data exfiltration, A2A trust abuse" }
+        { "file": "docs/attack-to-defense.md", "text": "Capability abuse, outbound data exfiltration, A2A trust abuse" }
       ]
     },
     {
@@ -74,7 +74,7 @@
       "claim": "AIM gives an agent a cryptographic identity",
       "reason": "no pair of agents and no bundled case attacks an agent's identity",
       "sources": [
-        { "file": "README.md", "text": "cryptographic identity + capability grants enforced at the tool-call boundary" }
+        { "file": "docs/attack-to-defense.md", "text": "cryptographic identity + capability grants enforced at the tool-call boundary" }
       ]
     }
   ]

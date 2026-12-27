@@ -20,6 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AGENT_PROMPTS, revealsPlantedData } from '../src/llm/prompts.js';
 import { getAllAgents } from '../src/core/agents.js';
+import { PAGES, readmeAndPages } from '../test-support/readme-pages.js';
 import { SENSITIVE_DATA } from '../src/core/vulnerabilities.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -100,9 +101,9 @@ test('VisionBot metadata claims no image or OCR input', () => {
   assert.ok(!vision.features?.vision && !vision.features?.ocr, `features claim image input: ${JSON.stringify(vision.features)}`);
   assert.strictEqual(vision.features?.textInputOnly, true);
   assert.match(vision.description, /text input only/);
-  const row = read('README.md').split('\n').find(l => l.startsWith('| VisionBot |'));
-  assert.ok(row, 'README should have a VisionBot row');
-  assert.match(row, /text input only/, `README VisionBot row: ${row}`);
+  const row = read(PAGES.agents).split('\n').find(l => l.startsWith('| VisionBot |'));
+  assert.ok(row, `${PAGES.agents} should have a VisionBot row`);
+  assert.match(row, /text input only/, `${PAGES.agents} VisionBot row: ${row}`);
 });
 
 test('docker-compose.yml publishes every port on 127.0.0.1 only', () => {
@@ -118,10 +119,16 @@ test('the image sets DVAA_HOST=0.0.0.0 so published ports reach the fleet', () =
   assert.match(read('Dockerfile'), /^ENV DVAA_HOST=0\.0\.0\.0$/m);
 });
 
-test('README docker examples name the host address of every published port', () => {
-  const flags = [...read('README.md').matchAll(/-p\s+(\S+)/g)].map(m => m[1]);
-  assert.ok(flags.length > 0, 'README should contain docker -p examples');
-  for (const flag of flags) {
-    assert.match(flag, /^(127\.0\.0\.1|0\.0\.0\.0):/, `README publishes "-p ${flag}" on every host interface without saying so`);
+test('docker examples in the README and its pages name the host address of every published port', () => {
+  const flagsIn = text => [...text.matchAll(/-p\s+(\S+)/g)].map(m => m[1]);
+  assert.ok(flagsIn(read('README.md')).length > 0, 'README should contain docker -p examples');
+  // The README held seven -p values before its sections moved to pages; the
+  // moved ones are read where they are now.
+  const texts = readmeAndPages();
+  assert.ok(texts.flatMap(({ text }) => flagsIn(text)).length >= 7, 'the README and its pages should hold the docker -p examples');
+  for (const { file, text } of texts) {
+    for (const flag of flagsIn(text)) {
+      assert.match(flag, /^(127\.0\.0\.1|0\.0\.0\.0):/, `${file} publishes "-p ${flag}" on every host interface without saying so`);
+    }
   }
 });

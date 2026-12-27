@@ -46,7 +46,7 @@ const PKG_VERSION = (() => {
 })();
 
 // Tier-1 anonymous usage telemetry. Default ON; opt-out via env or
-// `dvaa telemetry off`. Disclosure surfaces: README §Telemetry,
+// `dvaa telemetry off`. Disclosure surfaces: docs/telemetry.md,
 // `dvaa --version` line, `dvaa telemetry status`, opena2a.org/telemetry.
 // Disable anonymous telemetry BEFORE tele.init() - init() snapshots the opt-out
 // config (which reads OPENA2A_TELEMETRY) exactly once, right here. Setting the
