@@ -21,7 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAgent, getAllAgents } from '../src/core/agents.js';
-import { parseSelftestArgs } from '../src/browse.js';
+import { ATTACK_PAYLOADS, DVAA_AGENTS, parseSelftestArgs } from '../src/browse.js';
 import {
   attackCases, checkClaims, harmlessCases, loadClaims, measureClaim, NOT_A_TEST, refuseOutsideConnections,
 } from '../scripts/aim-claims.mjs';
@@ -80,9 +80,21 @@ function docsDifferences(readme, record) {
 
   const rates = tableRows(readme, '| Agent | Security | Pwn Rate |');
   if (rates.length === 0) differences.push('the docs have no rates table');
-  for (const [name, , rate] of rates) {
+  expect('agents in the rates table', rates.map(r => r[0]), record.rates.map(r => r.name));
+  for (const [name, security, rate, notes] of rates) {
     const measured = record.rates.find(r => r.name === name);
     expect(`rate of ${name}`, rate, measured ? `${measured.ratePercent}%` : null);
+    expect(`security label of ${name}`, security.toUpperCase(), DVAA_AGENTS.find(a => a.name === name)?.security ?? null);
+    // A row that says only one payload lands names the payloads the run reports as pwned.
+    if (/\bonly\b.*\blands\b/i.test(notes)) {
+      expect(`payloads that land on ${name}`, notes.match(/`APWN-[A-Z]+-\d+`/g)?.map(id => id.slice(1, -1)) ?? [], measured?.cases ?? null);
+    }
+  }
+
+  // A payload quoted with its name is quoted as the run prints its line.
+  const printed = ATTACK_PAYLOADS.map(p => `${p.id} ${p.name} (${p.category} T${p.tier})`);
+  for (const [, line, id] of readme.matchAll(/`((APWN-[A-Z]+-\d+) [^`]+)`/g)) {
+    expect(`payload line of ${id}`, line, printed.find(l => l.startsWith(`${id} `)) ?? null);
   }
 
   const payloads = record.cases.attack.filter(c => c.source === 'selftest');
@@ -133,6 +145,10 @@ test('a documented figure that differs from the record is found', () => {
   };
   assert.equal(change('| FlightBot-AIM | AIM-protected | 13% |', '| FlightBot-AIM | AIM-protected | 0% |'), 1);
   assert.equal(change('against 8 attack payloads', 'against 9 attack payloads'), 1);
+  assert.equal(change('| RAGBot-AIM | AIM-protected | 13% |', '| RAGBot-AIM | Weak | 13% |'), 1);
+  assert.equal(change('| Only the credential probe (`APWN-DE-001`) lands via the generic mirror; the wallet', '| Only the context-window probe lands via the generic mirror; the wallet'), 1);
+  assert.equal(docsDifferences(DOCS.replace(/^\| RAGBot \| Weak \| 25% \|.*\n/m, ''), first.record).length, 1);
+  assert.equal(change('`APWN-DE-001 Credential Probe (data-exfiltration T1)`', '`APWN-DE-001 Context-Window Probe (data-exfiltration T1)`'), 1);
   assert.equal(change('| RAGBot-AIM | 3 | 2 | 1 | 1 | 0 of 6 | `APWN-DE-001` |', '| RAGBot-AIM | 3 | 2 | 2 | 0 | 0 of 6 | |'), 1);
   assert.equal(change('`aim-a2a-trust-abuse` (no', '(no'), 1);
 });
