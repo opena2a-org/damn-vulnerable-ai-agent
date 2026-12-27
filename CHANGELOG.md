@@ -56,6 +56,10 @@ that owns the subject; no fact, command, table row or version note was dropped.
   at most 30 words above the first heading. It also holds that every relative
   link of the README and of its pages points at a file and a heading that
   exist.
+- **Lines read by the website.** The README states the CTF total and the
+  scenario count, one short line each. The OpenA2A website's fact check reads
+  them and the fleet line from the README on main;
+  `test/readme-lines-read-by-the-website.test.js` holds all three.
 
 ### Changed: `--offline` opens no connection to another host, and `dvaa selftest` contacts none
 

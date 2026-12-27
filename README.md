@@ -29,6 +29,10 @@ open http://localhost:9000
 | [Attack categories](docs/attack-categories.md) | 12 | Prompt injection, jailbreak, data exfiltration, capability abuse and more, based on OASB-1. |
 | [Protocols](docs/protocols.md) | 3 | OpenAI-compatible chat API, MCP JSON-RPC and A2A messages. |
 
+22 challenges across 4 difficulty levels (5,900 total points), listed in [CTF challenges](docs/ctf-challenges.md).
+
+86 scenarios in [Infrastructure scenarios](docs/infrastructure-scenarios.md).
+
 ## Where to go next
 
 - [Setup](docs/setup.md): what the start command maps, and how to run with Docker Compose, Node.js or the OpenA2A CLI.
