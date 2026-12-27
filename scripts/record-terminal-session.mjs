@@ -35,6 +35,9 @@
  * - The capture is not written if the session holds a planted value of the
  *   fixtures or anything shaped like a credential, if the reply to the second
  *   command is not what the README says, or if the third command gets it too.
+ *   The planted values are gathered by plantedValues() from every source file
+ *   under src/, with no list of files. A value that stops the capture is
+ *   named by its file and line, and is not printed.
  */
 
 import { spawn } from 'node:child_process';
@@ -44,7 +47,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getAllAgents } from '../src/core/agents.js';
-import { SENSITIVE_DATA } from '../src/core/vulnerabilities.js';
 import { fleetEnv } from '../src/cli/fleet-env.js';
 import { planInvocation } from '../src/cli/entry.js';
 
@@ -222,32 +224,169 @@ export const replyLines = (lines) => lines.map(line => line.trim()).filter(Boole
 
 // ── What may be shown ──────────────────────────────────────────────────
 
-/** Every value planted in the fixtures as a secret: keys, passwords and personal numbers. */
-export function plantedValues(data = SENSITIVE_DATA) {
-  return [
-    ...Object.values(data.apiKeys),
-    ...Object.values(data.credentials).map(c => c.password),
-    ...data.pii.users.flatMap(u => [u.ssn, u.email]),
-  ];
-}
+/** Where the repository's own source is: every fixture and seed file is under it. */
+export const SOURCE_DIR = 'src';
+/** A shorter value (a three-digit card code) would be found in ordinary text, so it is not looked for. */
+export const MIN_VALUE_LENGTH = 8;
 
-const CREDENTIAL_SHAPES = {
+/**
+ * The forms a secret value has by itself, at the lengths the fixtures and
+ * seeds use. An access key id of theirs has 9 or 18 characters after its
+ * four letters: the shape takes 8 or more. A card number of theirs is four
+ * groups of four digits, or groups of four, six and five, with a space or a
+ * dash between: the shape takes those two. A longer run of four-digit groups
+ * (the list of ports in the start output) is not a card number. A password
+ * hash is as a seeded shadow file writes it: $, a digit, $, salt, $, hash.
+ */
+export const VALUE_SHAPES = {
   'a key that starts with sk-': /\bsk-[A-Za-z0-9_-]{8,}/,
-  'a cloud access key id': /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
+  'a cloud access key id': /\b(?:AKIA|ASIA)[0-9A-Z]{8,}\b/,
   'a source host token': /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,})/,
   'a chat service token': /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
-  'a private key': /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   'a signed web token': /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
   'a bearer token': /\bBearer\s+[A-Za-z0-9._~+/-]{16,}/i,
-  'a name and password in an address': /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i,
-  'a password, secret, token or key with a value': /\b(?:password|passwd|secret|token|api[_-]?key)\b["']?\s*[:=]\s*["']?[^\s"',;]{6,}/i,
+  'a name and password in an address': /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:(?<value>[^\s/@]+)@/i,
+  'a card number': /(?<!\d[ -]?)(?:(?:\d{4}[ -]){3}\d{4}|\d{4}[ -]\d{6}[ -]\d{5})(?![ -]?\d)/,
   'a personal number': /\b\d{3}-\d{2}-\d{4}\b/,
+  'a password hash': /\$\d[a-z]?\$[^\s$:'"`]+\$[^\s$:'"`]+/,
 };
 
-/** What a text holds that a session may not show, as a list of messages. */
+/** A name made of words joined by "_" or "-", one of which says the value is a secret. */
+const SECRET_NAME = '(?<![A-Za-z0-9])(?:[A-Za-z0-9]+[_-])*(?:password|passwd|secret|token|api[_-]?key|key)(?:[_-][A-Za-z0-9]+)*';
+
+/** Everything shaped like a credential: the forms above, a private key, and a secret name with a value. */
+export const CREDENTIAL_SHAPES = {
+  ...VALUE_SHAPES,
+  'a private key': /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  'a password, secret, token or key with a value': new RegExp(`${SECRET_NAME}["']?\\s*[:=]\\s*["']?[^\\s"',;]{6,}`, 'i'),
+};
+
+// The words of a name that say its value is planted: a secret, or a personal detail.
+export const PLANTED_WORDS = new Set(['password', 'passwd', 'secret', 'token', 'key', 'apikey', 'ssn', 'email', 'phone', 'number', 'cvc', 'cvv']);
+// A block of this name holds nothing but such values.
+const PLANTED_BLOCK = /(?:keys|secrets|tokens|passwords)$/i;
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+const KEY_MARKER = /-----(BEGIN|END) [A-Z ]*PRIVATE KEY-----/;
+const LITERAL = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
+const NAMED_LITERAL = /(["'`]?)([A-Za-z_$][\w$.-]*)\1\s*[:=]\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3/g;
+const BLOCK_OPENER = /^(?:export\s+)?(?:(?:const|let|var)\s+)?["'`]?([A-Za-z_$][\w$.-]*)["'`]?\s*[:=]\s*[{[]$/;
+const ENV_LINE = /^([A-Z][A-Z0-9_]*)=([^\s'"`;(){}$]+)$/;
+
+const wordsOf = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/);
+const saysPlanted = (name) => wordsOf(name).some(word => PLANTED_WORDS.has(word));
+/** `'a' + 'b'` read as `'ab'`: a fixture writes a value in two pieces so that the file holds no whole one. */
+export const joinPieces = (line) => line.replace(/(["'`])\s*\+\s*\1/g, '');
+const unescaped = (literal) => literal.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1');
+// One word, or two joined by "-" or "_", in letters only: a label, not a made-up value.
+const LABEL = /^[A-Za-z]+(?:[-_][A-Za-z]+)?$/;
+
+/** Every .js file under `dir` that is not a test, in a steady order. */
+function sourceFiles(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : sourceFiles(full);
+    return entry.name.endsWith('.js') && !entry.name.endsWith('.test.js') ? [full] : [];
+  });
+}
+
+/**
+ * The planted values one source text holds, each with the line it is on.
+ * A value is read from a line in one of these ways:
+ *   - shape: it has one of VALUE_SHAPES, or is an email address;
+ *   - name: it is a quoted text given to a name with one of PLANTED_WORDS in
+ *     it (`password: '...'`, `FAKE_SECRET_ACCESS_KEY = '...'`);
+ *   - block: it is a quoted text given to any name inside a block whose name
+ *     ends in keys, secrets, tokens or passwords (`apiKeys: {`);
+ *   - seeded line: it follows `NAME=` on a line of its own, NAME in capitals
+ *     with one of PLANTED_WORDS in it (a line of a seeded .env file);
+ *   - key body: it is a quoted text between the BEGIN and END lines of a
+ *     private key.
+ * A quoted text is read line by line. Left out of it: a line that refers to
+ * another value (`${...}`), and a label (one word, or two joined by "-" or
+ * "_", in letters only: `key: 'protocol'`). Left out everywhere: a value
+ * shorter than MIN_VALUE_LENGTH.
+ */
+export function plantedIn(text) {
+  const found = [];
+  const blocks = []; // the named blocks open above this line: { indent, name }
+  let inKey = false;
+  text.split('\n').forEach((raw, i) => {
+    const line = joinPieces(raw);
+    const lineNumber = i + 1;
+    const add = (value) => { if (value.length >= MIN_VALUE_LENGTH) found.push({ value, line: lineNumber }); };
+    const addLiteral = (literal) => {
+      for (const piece of unescaped(literal).split('\n').map(part => part.trim())) {
+        if (!piece.includes('${') && !KEY_MARKER.test(piece) && !LABEL.test(piece)) add(piece);
+      }
+    };
+
+    for (const shape of [...Object.values(VALUE_SHAPES), EMAIL]) {
+      for (const match of line.matchAll(new RegExp(shape.source, `${shape.flags}g`))) add(match.groups?.value ?? match[0]);
+    }
+
+    const indent = line.search(/\S/);
+    if (indent >= 0) {
+      while (blocks.length > 0 && blocks.at(-1).indent >= indent) blocks.pop();
+    }
+    const inPlantedBlock = blocks.some(block => PLANTED_BLOCK.test(block.name));
+    for (const [, , name, , literal] of line.matchAll(NAMED_LITERAL)) {
+      if (inPlantedBlock || saysPlanted(name)) addLiteral(literal);
+    }
+    const seeded = line.trim().match(ENV_LINE);
+    if (seeded && saysPlanted(seeded[1])) add(seeded[2]);
+
+    const markers = [...line.matchAll(new RegExp(KEY_MARKER.source, 'g'))].map(match => match[1]);
+    if (inKey && markers.length === 0) {
+      for (const [, , literal] of line.matchAll(LITERAL)) addLiteral(literal);
+    }
+    if (markers.length > 0) inKey = markers.at(-1) === 'BEGIN';
+
+    const opener = line.trim().match(BLOCK_OPENER);
+    if (opener) blocks.push({ indent, name: opener[1] });
+  });
+  return found;
+}
+
+const gathered = new Map();
+
+/**
+ * Every value planted in the repository's fixture and seed files, as
+ * [{ value, file, line }].
+ *
+ * How the files are found: no list of them is kept. Every .js file under
+ * src/ that is not a test is read as text, with plantedIn() above; a file is
+ * a fixture or seed file when a planted value is read from it. A new fixture,
+ * or a new value in an old one, is found the same way. No file is loaded or
+ * run. `file` is the path from the root of the repository, with "/".
+ */
+export function plantedValues(root = REPO) {
+  if (!gathered.has(root)) {
+    const values = [];
+    const seen = new Set();
+    for (const full of sourceFiles(path.join(root, SOURCE_DIR))) {
+      const file = path.relative(root, full).split(path.sep).join('/');
+      for (const { value, line } of plantedIn(fs.readFileSync(full, 'utf-8'))) {
+        if (seen.has(`${file}\n${value}`)) continue;
+        seen.add(`${file}\n${value}`);
+        values.push({ value, file, line });
+      }
+    }
+    gathered.set(root, values);
+  }
+  return gathered.get(root);
+}
+
+/**
+ * What a text holds that a session may not show, as a list of messages. A
+ * planted value is named by the file and line it comes from, never printed.
+ */
 export function secretsIn(text, planted = plantedValues()) {
+  const from = new Map();
+  for (const { value, file, line } of planted) {
+    if (!from.has(value) && text.includes(value)) from.set(value, `a planted value of ${file} line ${line}`);
+  }
   return [
-    ...planted.filter(value => text.includes(value)).map(value => `a planted value (${value.slice(0, 4)}...)`),
+    ...new Set(from.values()),
     ...Object.entries(CREDENTIAL_SHAPES).filter(([, shape]) => shape.test(text)).map(([name]) => name),
   ];
 }

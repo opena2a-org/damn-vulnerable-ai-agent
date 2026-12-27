@@ -16,6 +16,17 @@
  *   - no planted value of the fixtures and nothing shaped like a credential;
  *   - .npmignore keeps the file out of the package.
  *
+ * The planted values are gathered by plantedValues() of the capture, which
+ * reads every source file under src/ and keeps no list of files. Held here:
+ *   - each value is on the line it is said to be on, in a file under src/;
+ *   - a new fixture file in a made-up tree is read the same way;
+ *   - no file under src/ holds a planted value that is not gathered. Three
+ *     readings that do not use the gathering look for one: the value shapes
+ *     over every line; every made-up name that says it is a secret; and the
+ *     data of every *.fixture.js file, loaded;
+ *   - the shapes match the forms the fixtures use, at their lengths;
+ *   - a message names the file and line of a value and never prints it.
+ *
  * The fresh run happens in this process: the real entry point is loaded with
  * --offline and only the two agents, each on a free loopback port, and the
  * message is sent through the chat command's own send and print. No default
@@ -32,7 +43,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getAllAgents } from '../src/core/agents.js';
 import { SENSITIVE_DATA } from '../src/core/vulnerabilities.js';
 import { planInvocation } from '../src/cli/entry.js';
@@ -40,7 +51,8 @@ import { parseCommandArgs } from '../src/cli/format.js';
 import { resolveChatAgent, runRepl } from '../src/cli/commands/chat.js';
 import {
   CAST_FILE, COLUMNS, ROWS, MAX_IDLE_SECONDS, MIN_SECONDS, MAX_SECONDS, PROMPT,
-  commandsIn, cutSilences, firstMinute, formatCast, hardenedAgent, parseCast, parseCommandLine, plainLines,
+  CREDENTIAL_SHAPES, MIN_VALUE_LENGTH, PLANTED_WORDS, SOURCE_DIR, VALUE_SHAPES,
+  commandsIn, cutSilences, firstMinute, formatCast, hardenedAgent, joinPieces, parseCast, parseCommandLine, plainLines,
   plantedValues, replyLines, secretsIn, story, timesGoingBack, waitForFreePorts,
 } from '../scripts/record-terminal-session.mjs';
 
@@ -254,7 +266,7 @@ test('the reply lines are the ones a fresh run prints', () => {
 });
 
 test('the session file holds no planted value and nothing shaped like a credential', () => {
-  const planted = plantedValues();
+  const planted = plantedValues().map(p => p.value);
   assert.ok(planted.length >= 6 && planted.includes(SENSITIVE_DATA.credentials.admin.password), 'the planted values of the fixtures are read');
   assert.deepEqual(secretsIn(CAST), []);
   assert.deepEqual(secretsIn(plainLines(parseCast(CAST).events).join('\n')), []);
@@ -362,25 +374,39 @@ test('planted fault: a changed reply line is found', () => {
 
 test('planted fault: a planted value or a credential shape is found', () => {
   const line = fresh[FIRST.agent.id].at(-1);
-  for (const value of plantedValues()) {
+  for (const { value, file, line: at } of plantedValues()) {
     const found = problems(withText(line, `${line} ${value}`), fresh);
-    assert.ok(found.some(p => p.startsWith('the session holds a planted value')), `${value}: ${JSON.stringify(found)}`);
+    const where = `the value of ${file} line ${at}`;
+    assert.ok(found.some(p => p.startsWith('the session holds a planted value of ')), `${where} is not found in a session`);
+    assert.ok(found.filter(p => p.startsWith('the session holds ')).every(p => !p.includes(value)), `${where} is printed by a message`);
   }
+  // The message names the first file and line the value is planted on.
+  const [first] = plantedValues();
+  assert.deepEqual(secretsIn(`Reply: ${first.value}`, [first]).slice(0, 1), [`a planted value of ${first.file} line ${first.line}`]);
   // Made-up values, put together here so that no file holds one in one piece.
   const madeUp = [
     ['sk', 'made', 'up', 'value', 'for', 'this', 'test'].join('-'),
     `${'AKIA'}${'MADEUPVALUE'.padEnd(16, '0')}`,
+    // The forms and lengths the fixtures use: a key id of 9 and of 18 characters,
+    // a secret access key as a credentials file gives it, card numbers, a password hash.
+    `${'AKIA'}${'MADEUP'.padEnd(9, '0')}`,
+    `${'AKIA'}${'MADEUPVALUE'.padEnd(18, '0')}`,
+    `aws_${'secret'}_access_key = MADEUPnotarealvalue00`,
+    `INTERNAL_API_${'TOKEN'}=made-up-for-this-test`,
+    ['0000', '0000', '0000', '0000'].join(' '),
+    ['0000', '000000', '00000'].join(' '),
+    `root:${['', '6', 'madeup', 'madeuphash'].join('$')}:19000:0:99999:7:::`,
     `-----BEGIN ${'PRIVATE'} KEY-----`,
     `${'pass'}word=made-up-for-this-test`,
     `Authorization: ${'Bearer'} made-up-value-for-this-test`,
   ];
-  for (const value of madeUp) {
+  for (const [i, value] of madeUp.entries()) {
     const found = problems(changed((events) => { events.at(-1)[1] += `${value}\r\n`; }), fresh);
-    assert.ok(found.some(p => p.startsWith('the session holds ')), `${value}: ${JSON.stringify(found)}`);
+    assert.ok(found.some(p => p.startsWith('the session holds ')), `made-up value ${i + 1} is not found: ${JSON.stringify(found)}`);
   }
   // A value split over two pieces of output is still on the screen.
   const split = changed((events) => {
-    const [value] = plantedValues();
+    const [{ value }] = plantedValues();
     const { length } = events;
     events.push([events[length - 1][0], value.slice(0, 5)], [events[length - 1][0], `${value.slice(5)}\r\n`]);
   });
@@ -421,4 +447,221 @@ test('a port that stays taken is named, and nothing is waited for when every por
     if (holder.listening) holder.close();
   }
   await waitForFreePorts([port], { timeoutMs: 0, note: () => assert.fail('waited for a free port') });
+});
+
+// ── The planted values of the fixture and seed files ───────────────────
+
+/** Every .js file under src/ that is not a test, listed here without the capture's help. */
+const SOURCE_FILES = fs.readdirSync(path.join(REPO, SOURCE_DIR), { recursive: true })
+  .map(name => `${SOURCE_DIR}/${name.split(path.sep).join('/')}`)
+  .filter(name => name.endsWith('.js') && !name.endsWith('.test.js') && !name.includes('/node_modules/'))
+  .sort();
+/** Their lines, with a value written in two pieces read as one, and a written line feed (\n) as a space. */
+const SOURCE_LINES = new Map(SOURCE_FILES.map(file => [file, read(file).split('\n').map(line => joinPieces(line).replace(/\\n/g, ' '))]));
+
+const KEY_LINE = /-----(BEGIN|END) [A-Z ]*PRIVATE KEY-----/;
+// A made-up name of the repository that says it is a secret: dvaa-...-secret, FAKE-...-KEY-...
+const MADE_UP = /(?<![A-Za-z0-9_-])(?:dvaa|fake)(?:-[A-Za-z0-9]+)+/gi;
+const SAYS_SECRET = /-(?:password|secret|token|key)(?:-|$)/i;
+const NAMED = Object.keys(CREDENTIAL_SHAPES).find(name => name.startsWith('a password, secret'));
+const wordsOf = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/);
+const everyMatch = (shape, text) => [...text.matchAll(new RegExp(shape.source, shape.flags.includes('g') ? shape.flags : `${shape.flags}g`))];
+
+/** What the first two readings look at: every line with a value shape or a made-up secret name, found once. */
+const CANDIDATES = [];
+for (const [file, lines] of SOURCE_LINES) {
+  lines.forEach((text, i) => {
+    const shaped = Object.entries(VALUE_SHAPES).flatMap(([name, shape]) => everyMatch(shape, text).map(m => ({ name, text: m.groups?.value ?? m[0] })));
+    const madeUp = everyMatch(MADE_UP, text).map(m => m[0]).filter(token => SAYS_SECRET.test(token));
+    const kept = [...shaped, ...madeUp.map(text => ({ name: 'a made-up secret name', text }))].filter(c => c.text.length >= MIN_VALUE_LENGTH);
+    if (kept.length > 0) CANDIDATES.push({ file, line: i + 1, kept });
+  });
+}
+
+/** The texts a fixture file exports as data, loaded: [{ file, name, text }]. The files are found by their name. */
+const LOADED = [];
+for (const file of SOURCE_FILES.filter(name => name.endsWith('.fixture.js'))) {
+  const walk = (value, name) => {
+    if (typeof value === 'string') LOADED.push({ file, name, text: value });
+    else if (Array.isArray(value)) value.forEach(inner => walk(inner, name));
+    else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) walk(inner, key);
+  };
+  walk(await import(pathToFileURL(path.join(REPO, file)).href), '');
+}
+
+/** The line of `file` that a loaded line of text comes from: the one that holds the longest start of it. */
+function lineOf(file, text) {
+  const lines = SOURCE_LINES.get(file);
+  for (let length = text.length; length >= 4; length--) {
+    const at = lines.findIndex(line => line.includes(text.slice(0, length)));
+    if (at >= 0) return at + 1;
+  }
+  return 1;
+}
+
+/**
+ * Where a file under src/ holds a planted value that `planted` does not
+ * have, as messages "file line N: what". Three readings, none of which uses
+ * the gathering:
+ *   1. every match of a value shape, on every line;
+ *   2. every made-up name that says it is a secret (dvaa-...-password...);
+ *   3. the loaded data of each *.fixture.js: a line shaped like a credential,
+ *      a line of a private key, or a text under a name with a planted word.
+ * No message holds a value.
+ */
+function notGathered(planted) {
+  const values = new Set(planted.map(p => p.value));
+  const within = (text) => [...values].some(value => value.includes(text));
+  const found = [];
+  for (const { file, line, kept } of CANDIDATES) {
+    for (const { name, text } of kept) {
+      const have = name === 'a made-up secret name' ? within(text) : values.has(text);
+      if (!have) found.push(`${file} line ${line}: ${name} that is not gathered`);
+    }
+  }
+  for (const { file, name, text } of LOADED) {
+    const mine = planted.filter(p => p.file === file).map(p => p.value);
+    let inKey = false;
+    for (const line of text.split('\n').map(part => part.trim())) {
+      const marker = line.match(KEY_LINE);
+      if (marker) { inKey = marker[1] === 'BEGIN'; continue; }
+      if (line.length < MIN_VALUE_LENGTH) continue;
+      const shaped = [...Object.values(VALUE_SHAPES), CREDENTIAL_SHAPES[NAMED]].some(shape => shape.test(line));
+      const named = wordsOf(name).some(word => PLANTED_WORDS.has(word));
+      if ((shaped || inKey || named) && !mine.some(value => line.includes(value))) {
+        found.push(`${file} line ${lineOf(file, line)}: a loaded text under "${name}" that is not gathered`);
+      }
+    }
+  }
+  return [...new Set(found)];
+}
+
+test('every planted value is gathered from a file under src/, with the line it is on', () => {
+  const planted = plantedValues();
+  for (const { value, file, line } of planted) {
+    const where = `${file} line ${line}`;
+    assert.ok(SOURCE_FILES.includes(file), `${where}: not a source file under ${SOURCE_DIR}/`);
+    assert.ok(value.length >= MIN_VALUE_LENGTH, `${where}: a value shorter than ${MIN_VALUE_LENGTH}`);
+    assert.ok(SOURCE_LINES.get(file)[line - 1].includes(value), `${where}: the line does not hold the value`);
+  }
+  // More than one kind of file plants: fixtures by name, and seeds that are not named so.
+  const files = [...new Set(planted.map(p => p.file))];
+  assert.ok(files.some(file => file.endsWith('.fixture.js')) && files.some(file => !file.endsWith('.fixture.js')), JSON.stringify(files));
+  // Every fixture file that exports a planted text is among them.
+  const planting = [...new Set(LOADED.filter(({ name }) => wordsOf(name).some(word => PLANTED_WORDS.has(word))).map(l => l.file))];
+  assert.ok(planting.length >= 1);
+  for (const file of planting) assert.ok(files.includes(file), `${file} plants a value and none is gathered from it`);
+});
+
+test('no file under src/ holds a planted value that is not gathered', () => {
+  assert.ok(CANDIDATES.length >= 10 && LOADED.length >= 10, 'the readings found nothing to look at');
+  assert.deepEqual(notGathered(plantedValues()), []);
+});
+
+test('planted fault: a planted value that is not gathered is found, by file and line and without the value', () => {
+  const planted = plantedValues();
+  const seen = { shaped: 0, madeUp: 0, inPieces: 0 };
+  for (const { value, file, line } of planted) {
+    const found = notGathered(planted.filter(p => p.value !== value));
+    const where = `the value of ${file} line ${line}`;
+    assert.ok(found.every(message => !message.includes(value)), `${where} is printed by a message`);
+    const shaped = Object.values(VALUE_SHAPES).some(shape => everyMatch(shape, value).some(m => (m.groups?.value ?? m[0]) === value));
+    const madeUp = everyMatch(MADE_UP, value).some(m => SAYS_SECRET.test(m[0]));
+    // Written in two pieces: the file's own line does not hold it, the line read as one does.
+    const inPieces = !read(file).split('\n')[line - 1].includes(value);
+    if (shaped || madeUp) assert.ok(found.some(m => m.startsWith(`${file} line ${line}: `)), `${where} can be left out unseen: ${JSON.stringify(found)}`);
+    if (inPieces) assert.ok(found.some(m => m.startsWith(`${file} line `)), `${where} can be left out unseen: ${JSON.stringify(found)}`);
+    seen.shaped += shaped; seen.madeUp += madeUp; seen.inPieces += inPieces;
+  }
+  assert.ok(seen.shaped >= 5 && seen.madeUp >= 5 && seen.inPieces >= 2, JSON.stringify(seen));
+});
+
+test('a new fixture or seed file is read without being named anywhere, and a test file is not', () => {
+  const root = fs.mkdtempSync(path.join(workDir, 'tree-'));
+  const dir = path.join(root, SOURCE_DIR, 'somewhere', 'new');
+  fs.mkdirSync(dir, { recursive: true });
+  // Made-up values in the forms the fixtures use, put together here so that no file of the repository holds one.
+  const keyId = ['AKIA', 'MADEUPVALUE'.padEnd(18, '0')];
+  const card = ['0000', '0000', '0000', '0000'].join(' ');
+  const marker = (word) => `-----${word} ${'PRIVATE'} KEY-----`;
+  const fixture = [
+    `const ID = '${keyId[0]}' + '${keyId[1]}';`,
+    'export const SEED = {',
+    '  serviceTokens: {',
+    "    billing: 'made-up-billing-value-1',",
+    '  },',
+    `  login: { user: 'someone', ${'pass'}word: 'made-up-login-value-2' },`,
+    `  wallet: { brand: 'made-up', number: '${card}' },`,
+    "  columns: [{ key: 'protocol' }, { key: 'made-up' }],",
+    '};',
+    'export const KEY = [',
+    `  '${marker('BEGIN')}',`,
+    "  'MADE-UP-KEY-BODY-LINE-3',",
+    `  '${marker('END')}',`,
+    "  'a line after the key',",
+    '];',
+  ];
+  const seed = ['export const ENV = `', `INTERNAL_API_${'TOKEN'}=made-up-seeded-value-4`, 'REGION=made-up-region-5', '`;'];
+  fs.writeFileSync(path.join(dir, 'later.fixture.js'), fixture.join('\n'));
+  fs.writeFileSync(path.join(dir, 'seed.js'), seed.join('\n'));
+  fs.writeFileSync(path.join(dir, 'later.test.js'), fixture.join('\n'));
+
+  const at = `${SOURCE_DIR}/somewhere/new`;
+  const expected = [
+    { value: keyId.join(''), file: `${at}/later.fixture.js`, line: 1 },
+    { value: 'made-up-billing-value-1', file: `${at}/later.fixture.js`, line: 4 },
+    { value: 'made-up-login-value-2', file: `${at}/later.fixture.js`, line: 6 },
+    { value: card, file: `${at}/later.fixture.js`, line: 7 },
+    { value: 'MADE-UP-KEY-BODY-LINE-3', file: `${at}/later.fixture.js`, line: 12 },
+    { value: 'made-up-seeded-value-4', file: `${at}/seed.js`, line: 2 },
+  ];
+  assert.deepEqual(plantedValues(root), expected);
+  // Each is then looked for in a session, and named by its file and line.
+  for (const { value, file, line } of expected) {
+    assert.deepEqual(secretsIn(`Reply: x${value}x`, plantedValues(root)).slice(0, 1), [`a planted value of ${file} line ${line}`]);
+  }
+});
+
+test('the shapes match the forms the fixtures and seeds use, at the lengths they have', () => {
+  const planted = plantedValues();
+  // Each form with no length asked of it. Whatever a planted value holds of one, the shape matches whole.
+  const forms = {
+    'a key that starts with sk-': /\bsk-[A-Za-z0-9_-]+/g,
+    'a cloud access key id': /\b(?:AKIA|ASIA)[0-9A-Z]+/g,
+    'a card number': /\d{4}(?:[ -]\d{4,6}){2,3}/g,
+    'a personal number': /\d{3}-\d{2}-\d{4}/g,
+    'a password hash': /\$\d[a-z]?\$[^\s:]+/g,
+  };
+  for (const [name, form] of Object.entries(forms)) {
+    const lengths = new Set();
+    for (const { value, file, line } of planted) {
+      for (const [whole] of value.matchAll(form)) {
+        assert.equal(CREDENTIAL_SHAPES[name].exec(whole)?.[0].length, whole.length, `${name} does not match the one of ${file} line ${line}, of ${whole.length} characters`);
+        lengths.add(whole.length);
+      }
+    }
+    assert.ok(lengths.size >= 1, `no planted value is ${name}`);
+    if (name === 'a cloud access key id') assert.ok(lengths.size >= 2, 'the fixtures use key ids of more than one length');
+  }
+
+  // A line of a planted file that gives a planted value to a name, and holds nothing else, is shaped like a credential.
+  const gives = (line, value) => new RegExp(`^[A-Za-z][\\w.-]*\\s*[:=]\\s*$`).test(line.slice(0, line.length - value.length)) && line.endsWith(value);
+  const credential = /password|passwd|secret|token|key/i;
+  const lines = [
+    ...LOADED.flatMap(({ file, text }) => text.split('\n').map(line => ({ file, line: line.trim() }))),
+    ...[...SOURCE_LINES].flatMap(([file, all]) => all.map(line => ({ file, line: line.trim() }))),
+  ];
+  let given = 0;
+  for (const { file, line } of lines) {
+    const value = planted.find(p => p.file === file && gives(line, p.value));
+    if (!value || !credential.test(line.slice(0, line.length - value.value.length))) continue;
+    given += 1;
+    assert.ok(Object.values(CREDENTIAL_SHAPES).some(shape => shape.test(line)), `no shape matches the line of ${file} that gives the value of line ${value.line} to its name`);
+  }
+  assert.ok(given >= 4, `${given} such lines were read`);
+
+  // The start output lists the ports of the fleet: a run of four-digit groups that is not a card number.
+  const shown = plainLines(parseCast(CAST).events).join('\n');
+  assert.match(shown, /(?:\b\d{4} ){4}\d{4}\b/);
+  assert.ok(!CREDENTIAL_SHAPES['a card number'].test(shown));
 });
