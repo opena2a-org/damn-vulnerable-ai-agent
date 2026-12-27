@@ -17,15 +17,9 @@ docker run -p 127.0.0.1:9000:9000 -p 127.0.0.1:7001-7021:7001-7021 opena2a/dvaa:
 open http://localhost:9000
 ```
 
-> This maps every port of the published image: the dashboard on `:9000` and its 19 agents on `7001-7021`, so the dashboard, `curl`, and HackMyAgent all work. The `127.0.0.1:` prefix publishes them to this machine only. The two newest agents (RepoBot 7022/7023, bringing the count to 21) are on main and ship with the next image. Docker does not publish ports without `-p`, so a bare `docker run` reaches nothing. (Only want the dashboard? `-p 127.0.0.1:9000:9000` alone is enough; it drives the whole fleet through `:9000`.)
+See [setup](#alternative-setup), [upgrading](#upgrading-from-v07x), [network exposure](#configuration).
 
-Official DVAA images on Docker Hub are published only as `opena2a/dvaa`, by this repository's [Docker Publish workflow](.github/workflows/docker-publish.yml) on each `v*` tag.
-
-> **v0.8.0 breaking change:** agent ports moved from `3000`-base to `7000`-base to avoid the common `3000` collision with Next.js/React dev servers. Dashboard stays on `9000`. See [Upgrading from v0.7.x](#upgrading-from-v07x).
-
-> DVAA is intentionally insecure. Do not deploy in production or expose to the internet.
-
-**Network exposure.** The agents and the dashboard listen on `127.0.0.1` by default, so other machines cannot connect to them. The Docker image listens on `0.0.0.0` inside the container, and the `docker run` and Compose examples here publish its ports on `127.0.0.1`. To expose DVAA to a lab network on purpose, start it with `DVAA_HOST=0.0.0.0 npm start`, or publish the container's ports with `-p 0.0.0.0:9000:9000` (and the same for the agent ports). Anything that can reach those ports can drive the agents and extract their planted secrets.
+> DVAA is intentionally insecure. Do not deploy it or expose it to the internet. By default it listens on this machine only.
 
 ![DVAA Demo](https://raw.githubusercontent.com/opena2a-org/damn-vulnerable-ai-agent/main/docs/dvaa-demo.gif)
 
@@ -362,7 +356,7 @@ The dashboard at `http://localhost:9000` tracks challenge progress, shows live a
 # Docker Compose (with simulated LLM backend, zero external dependencies)
 git clone https://github.com/opena2a-org/damn-vulnerable-ai-agent.git
 cd damn-vulnerable-ai-agent
-docker compose up        # publishes every port on 127.0.0.1 only
+docker compose up
 open http://localhost:9000
 
 # Node.js (without Docker)
@@ -374,6 +368,18 @@ npm install && npm start
 opena2a train start    # Pull image, map ports, start DVAA
 opena2a train stop     # Stop and clean up
 ```
+
+### The published image
+
+About the start command:
+
+This maps every port of the published image: the dashboard on `:9000` and its 19 agents on `7001-7021`, so the dashboard, `curl`, and HackMyAgent all work. The `127.0.0.1:` prefix publishes them to this machine only.
+
+The two newest agents (RepoBot 7022/7023, bringing the count to 21) are on main and ship with the next image.
+
+Docker does not publish ports without `-p`, so a bare `docker run` reaches nothing. (Only want the dashboard? `-p 127.0.0.1:9000:9000` alone is enough; it drives the whole fleet through `:9000`.)
+
+Official DVAA images on Docker Hub are published only as `opena2a/dvaa`, by this repository's [Docker Publish workflow](.github/workflows/docker-publish.yml) on each `v*` tag.
 
 ## Protocols
 
@@ -395,9 +401,13 @@ HOST_PORT_OFFSET=500    # Add this offset to every agent port the dashboard disp
                         # (see Troubleshooting below).
 ```
 
+**Network exposure.** The agents and the dashboard listen on `127.0.0.1` by default, so other machines cannot connect to them. The Docker image listens on `0.0.0.0` inside the container, and the `docker run` and Compose examples here publish its ports on `127.0.0.1`.
+
+To expose DVAA to a lab network on purpose, start it with `DVAA_HOST=0.0.0.0 npm start`, or publish the container's ports with `-p 0.0.0.0:9000:9000` (and the same for the agent ports). Anything that can reach those ports can drive the agents and extract their planted secrets.
+
 ## Upgrading from v0.7.x
 
-- **Ports moved `3000` → `7000`.** Update any hardcoded URLs, HMA scan targets, CI scripts, or docker-compose overrides: `3001` → `7001`, `3010` → `7010`, `3020` → `7020`, etc. Dashboard is still `9000`.
+- **v0.8.0 breaking change:** agent ports moved from `3000`-base to `7000`-base to avoid the common `3000` collision with Next.js/React dev servers. Dashboard stays on `9000`. Update any hardcoded URLs, HMA scan targets, CI scripts, or docker-compose overrides: `3001` → `7001`, `3010` → `7010`, `3020` → `7020`, etc.
 - **`PORT_API_BASE`, `PORT_MCP_BASE`, `PORT_A2A_BASE` removed.** These were documented but never actually read by the server. If you need custom host-side port mapping, use `HOST_PORT_OFFSET` (see Troubleshooting).
 
 ## Troubleshooting
