@@ -105,17 +105,29 @@ export function _resetHmaBinCacheForTests() {
 }
 
 /**
+ * How a dvaa user reaches the bundled HackMyAgent: `dvaa hma <args>` forwards
+ * its arguments unchanged, so `dvaa hma secure ...` is `hackmyagent secure ...`.
+ */
+export const DVAA_HMA_PREFIX = 'dvaa hma';
+
+/**
  * Run HMA with argv, inherit stdio so the user sees HMA's output live.
  * Returns the exit code so the CLI can propagate.
+ *
+ * `cliPrefix` is the command HMA names in the commands it advises. HMA reads
+ * it from HMA_CLI_PREFIX and names `hackmyagent` without it, which a dvaa
+ * install does not put on PATH.
  */
-export function runHmaInherit(argv) {
+export function runHmaInherit(argv, { cliPrefix } = {}) {
   const bin = getHmaBinPath();
   if (!bin) {
     console.error('HackMyAgent not found.');
     console.error('Run: npm install hackmyagent  (or: npm install -g hackmyagent)');
     return 1;
   }
-  const result = spawnSync(bin, argv, { stdio: 'inherit', shell: false });
+  const options = { stdio: 'inherit', shell: false };
+  if (cliPrefix) options.env = { ...process.env, HMA_CLI_PREFIX: cliPrefix };
+  const result = spawnSync(bin, argv, options);
   return result.status ?? 1;
 }
 
