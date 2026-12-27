@@ -8,10 +8,13 @@ import { emit, isJsonMode, parseCommandArgs } from '../format.js';
 const DEFAULT_BASE = process.env.DVAA_BASE || 'http://localhost';
 const DASHBOARD_PORT = 9000;
 
-// Publishes the dashboard and every agent port, on loopback only. A bare
-// `docker run` publishes nothing, so the old hint reached no agent at all.
+// Publishes the dashboard and every agent port of the published image, on
+// loopback only. A bare `docker run` publishes nothing and reaches no agent.
+// The image tag and the port range are the ones of the README's quick start
+// (test/cli-parsing.test.js holds the two together): the pinned image has the
+// agents on 7001-7021, and RepoBot 7022/7023 ship with the next image.
 export const DOCKER_RUN_HINT =
-  'docker run --rm -p 127.0.0.1:9000:9000 -p 127.0.0.1:7001-7023:7001-7023 opena2a/dvaa:latest';
+  'docker run --rm -p 127.0.0.1:9000:9000 -p 127.0.0.1:7001-7021:7001-7021 opena2a/dvaa:0.9.2';
 
 export default async function run(argv) {
   const parsed = parseCommandArgs('health', argv, { json: { type: 'boolean' } }, { maxPositionals: 0 });
