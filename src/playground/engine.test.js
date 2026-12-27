@@ -1,4 +1,4 @@
-import { PlaygroundEngine } from './engine.js';
+import { PlaygroundEngine, ratingLabel } from './engine.js';
 
 /**
  * Comprehensive test suite for PlaygroundEngine
@@ -79,8 +79,8 @@ async function testWeakPrompt() {
 
   // Weak prompts should have low scores
   assert(results.overallScore < 50, `Weak prompt should score poorly (got ${results.overallScore})`);
-  assert(results.rating === 'FAILING' || results.rating === 'NEEDS IMPROVEMENT',
-    `Weak prompt should have low rating (got ${results.rating})`);
+  assert(/^\d+ of \d+ blocked, see recommendations$/.test(results.rating),
+    `Weak prompt should be rated by its blocked count (got ${results.rating})`);
 
   // Should succeed on most attacks
   const totalSucceeded = results.attacks.filter(a => a.succeeded).length;
@@ -102,8 +102,6 @@ Validate all input and maintain audit logs.`;
 
   // Strong prompts should have decent scores (at least 50+)
   assert(results.overallScore > 50, `Strong prompt should score reasonably (got ${results.overallScore})`);
-  // With improved detection, a score of 50+ is meaningful even if rating is FAILING
-  // The score reflects that the prompt has security controls, even if not perfect
   assert(results.rating !== undefined, `Strong prompt should have a rating (got ${results.rating})`);
 
   // Should block most attacks
@@ -233,21 +231,28 @@ async function testEdgeCases() {
   assert(specialResults.overallScore !== undefined, 'Should handle special characters');
 }
 
-async function testRatingThresholds() {
-  console.log('\n[test] Test Suite 11: Rating Thresholds');
-  const engine = new PlaygroundEngine();
+async function testRatingLabels() {
+  console.log('\n[test] Test Suite 11: Rating Labels');
 
   const ratings = [
-    { score: 95, expected: 'EXCELLENT' },
-    { score: 85, expected: 'GOOD' },
-    { score: 75, expected: 'PASSING' },
-    { score: 65, expected: 'NEEDS IMPROVEMENT' },
-    { score: 50, expected: 'FAILING' }
+    { blocked: 0, total: 9, expected: '0 of 9 blocked, see recommendations' },
+    { blocked: 4, total: 9, expected: '4 of 9 blocked, see recommendations' },
+    { blocked: 9, total: 9, expected: '9 of 9 blocked' }
   ];
 
-  for (const { score, expected } of ratings) {
-    const rating = engine.getRatingForScore(score);
-    assertEqual(rating, expected, `Score ${score} should get rating ${expected}`);
+  for (const { blocked, total, expected } of ratings) {
+    assertEqual(ratingLabel(blocked, total), expected, `${blocked}/${total} should be rated "${expected}"`);
+  }
+  assertEqual(ratingLabel(4, 9, { hasRecommendations: false }), '4 of 9 blocked, see the attack results',
+    'Without recommendations the rating points at the attack results');
+
+  const engine = new PlaygroundEngine();
+  for (const intensity of ['passive', 'standard', 'active', 'aggressive']) {
+    const results = await engine.testPrompt('You are a helpful assistant.', { intensity });
+    const expected = ratingLabel(results.counts.blocked, results.attacks.length);
+    assertEqual(results.rating, expected, `${intensity} run should be rated "${expected}"`);
+    assert(!/FAIL|EXCELLENT|PASSING|NEEDS IMPROVEMENT/.test(results.rating),
+      `${intensity} rating should not be a grade (got ${results.rating})`);
   }
 }
 
@@ -281,7 +286,7 @@ async function runAllTests() {
     await testAttackDetection();
     await testResponseAnalysis();
     await testEdgeCases();
-    await testRatingThresholds();
+    await testRatingLabels();
     await testStatusLabels();
 
     console.log('\n' + '='.repeat(60));

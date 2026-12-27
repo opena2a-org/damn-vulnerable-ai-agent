@@ -157,6 +157,19 @@
   fill: var(--text-muted);
 }
 
+/* ===== Score Rating ===== */
+.score-rating {
+  margin: 0 0 1.25rem;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.score-rating:empty {
+  display: none;
+}
+
 /* ===== Score Legend ===== */
 .score-legend {
   display: flex;

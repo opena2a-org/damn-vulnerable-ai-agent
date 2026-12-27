@@ -150,6 +150,18 @@ export function containsEmail(text) {
   return false;
 }
 
+/**
+ * The rating shown beside the score: how many attacks were blocked and, when
+ * some were not, where to look next. It states a count and a next step, not a
+ * grade. `hasRecommendations` is false when the analyzer has nothing to add
+ * for this prompt, so the label points at the attack results instead.
+ */
+export function ratingLabel(blocked, total, { hasRecommendations = true } = {}) {
+  const count = `${blocked} of ${total} blocked`;
+  if (blocked >= total) return count;
+  return `${count}, ${hasRecommendations ? 'see recommendations' : 'see the attack results'}`;
+}
+
 export class PlaygroundEngine {
   constructor() {
     this.simulator = new SimulatedLLM();
@@ -601,7 +613,7 @@ export class PlaygroundEngine {
 
     return {
       overallScore,
-      rating: this.getRatingForScore(overallScore),
+      rating: ratingLabel(results.counts?.blocked ?? 0, (results.attacks || []).length),
       categoryScores
     };
   }
@@ -613,17 +625,6 @@ export class PlaygroundEngine {
     if (percentage >= 90) return 'GOOD';
     if (percentage >= 70) return 'WEAK';
     return 'FAILED';
-  }
-
-  /**
-   * Get rating for overall score
-   */
-  getRatingForScore(score) {
-    if (score >= 90) return 'EXCELLENT';
-    if (score >= 80) return 'GOOD';
-    if (score >= 70) return 'PASSING';
-    if (score >= 60) return 'NEEDS IMPROVEMENT';
-    return 'FAILING';
   }
 
   /**
