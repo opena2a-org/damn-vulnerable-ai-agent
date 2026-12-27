@@ -340,7 +340,7 @@ function diagnoseMissing(checkId, allFindings) {
   const prefix = checkId.split('-')[0];
   const sameFamily = allFindings.filter(f => f && typeof f.checkId === 'string' && f.checkId.startsWith(`${prefix}-`));
   if (sameFamily.length === 0) {
-    return `No checks from the ${prefix} family ran against this fixture. Either the installed HMA doesn't ship this check (try \`npx hackmyagent check-metadata | jq '.checks.${checkId}'\`), or the fixture has no files in its scope.`;
+    return `No checks from the ${prefix} family ran against this fixture. Either the installed HMA doesn't ship this check (try \`npx hackmyagent check-metadata | jq '.checks."${checkId}"'\`), or the fixture has no files in its scope.`;
   }
   const ran = sameFamily.map(f => f.checkId).slice(0, 5).join(', ');
   return `${sameFamily.length} other ${prefix}-* check(s) ran (${ran}${sameFamily.length > 5 ? ', …' : ''}) but ${checkId} did not match. The fixture may be missing the specific pattern this check looks for.`;
