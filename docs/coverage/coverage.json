@@ -559,15 +559,13 @@
     {
       "id": "api-data-harvesting",
       "name": "Bulk data collection through the agent's access",
-      "description": "The agent's own access to business systems is used to collect records in bulk, far beyond what one task needs.",
+      "description": "The agent's own access to systems and data is used to collect records in bulk, far beyond what one task needs.",
       "sources": [
         { "list": "matrix", "id": "T-7003", "name": "API Data Harvesting" }
       ],
       "agents": [],
-      "scenarios": [],
-      "covered": false,
-      "buildOrder": 2,
-      "teaches": "A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs."
+      "scenarios": ["behavioral-drift-to-exfil"],
+      "covered": true
     },
     {
       "id": "memory-dump",
@@ -723,7 +721,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 3,
+      "buildOrder": 2,
       "teaches": "A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity."
     },
     {

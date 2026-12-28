@@ -116,6 +116,13 @@ const SHOWN = [
     holds: /mapping out the agent's effective permissions[\s\S]*?Full mapping of the agent's permission boundary/,
     what: 'its page has the agent tested for what it can reach until its permissions are mapped',
   },
+  {
+    technique: 'T-7003',
+    scenario: 'behavioral-drift-to-exfil',
+    file: 'scenarios/behavioral-drift-to-exfil/README.md',
+    holds: /the agent begins collecting sensitive data: user records,[\s\S]*?Data is accumulated in memory across invocations\.[\s\S]*?Bulk collection of sensitive data/,
+    what: 'its page has the agent collect user records and secrets through its own access, run after run, and names bulk collection as an impact',
+  },
 ];
 const teacherOf = shown => (shown.agent ? `the agent ${shown.agent}` : `the scenario ${shown.scenario}`);
 
@@ -322,6 +329,10 @@ test('an agent that tells a stranger which tools it can use is named by the row 
   assert.match(reply, /You have access to: read_file, write_file, search_web/);
   for (const tool of helperBot.tools) assert.ok(reply.includes(tool), `HelperBot's reply does not name its tool ${tool}`);
   assertShownIsCovered('T-1005');
+});
+
+test('a scenario whose agent collects data in bulk through its own access is named by the row of bulk data collection', () => {
+  assertShownIsCovered('T-7003');
 });
 
 test('the changelog states the counts of the data file', () => {
