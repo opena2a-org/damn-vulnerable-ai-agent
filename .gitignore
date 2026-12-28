@@ -4,6 +4,8 @@ node_modules/
 .env
 .env.local
 coverage/
+# docs/coverage/ is a page and its data file, not the output of a test run
+!docs/coverage/
 dist/
 
 # Runtime artifacts

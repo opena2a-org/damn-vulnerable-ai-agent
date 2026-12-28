@@ -95,6 +95,7 @@ More attacks and scans are on [Testing with HackMyAgent](docs/hackmyagent.md).
 - [Offline mode](docs/aim-protected-agent.md#offline-mode): what `--offline` turns off.
 - [CTF challenges](docs/ctf-challenges.md): the challenges by level and points.
 - [Infrastructure scenarios](docs/infrastructure-scenarios.md): vulnerable fixtures, their expected checks and the multi-step attack chains.
+- [Coverage map](docs/coverage/README.md): the classes of agent weakness taught today, the missing ones and their build order.
 - [Telemetry](docs/telemetry.md): DVAA sends usage events to the OpenA2A Registry. You can turn that off. The page lists everything that is recorded.
 - [Running the tests](docs/testing/running-the-tests.md): `npm test` and the runs against a live fleet.
 
