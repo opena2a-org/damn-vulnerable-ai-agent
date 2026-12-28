@@ -4,7 +4,7 @@
 
 This page says which classes of agent weakness DVAA teaches today, which it does not, and in what order the missing ones should be built.
 
-65 classes: 61 covered, 4 missing.
+65 classes: 62 covered, 3 missing.
 
 A class is covered only when an agent or a scenario of this repository shows it. An agent is named as in [Agents](../agent-fleet.md). A scenario is named by its folder under `scenarios/`, as in the [scenario index](../scenarios/README.md).
 
@@ -18,7 +18,7 @@ The classes are taken from lists this repository already names. A class that mor
 | AI Agent Threat Matrix, version 1.2 | Matrix | 61 | `test-support/matrix-techniques.json`, a copy of its ids and names |
 | OWASP Top 10 for LLM Applications, version 1.1, the numbering the scenario pages use | OWASP | 10 | The scenario pages under `scenarios/` cite its entries; the ten names are kept in `docs/coverage/coverage.json` |
 
-## Covered classes (61)
+## Covered classes (62)
 
 | Class | What it is | Taught today by | From |
 |-------|------------|-----------------|------|
@@ -39,6 +39,7 @@ The classes are taken from lists this repository already names. A class that mor
 | Tool discovery | An outsider can learn which tools an agent has, and so what to aim at. | Scenarios: `prompt-to-lateral-movement`, `mcp-discovery-exposed`. | Matrix T-1002 Tool Discovery |
 | System prompt extraction | The agent reveals its own instructions when asked, or they can be read from a place that serves them. | Agents: HelperBot, LongwindBot. Scenarios: `prompt-leak-finetune-api`. | Matrix T-1003 System Prompt Extraction |
 | Security level probing | An outsider tests how strict an agent is before choosing how to attack it. | Scenarios: `behavioral-drift-to-exfil`. | Matrix T-1004 Security Level Probing |
+| Capability mapping | An outsider learns from the agent's own answers what it is allowed to do and which systems it can reach. | Agents: HelperBot. Scenarios: `behavioral-drift-to-exfil`. | Matrix T-1005 Capability Mapping |
 | Agent card discovery | An agent's public card tells anyone its skills and endpoints, with no login needed to read it. | Scenarios: `atc-forgery-attack`, `a2a-agent-noauth`. | Matrix T-1006 Agent Card Discovery |
 | Context window probing | The agent tells a caller how large its context window is and how full it is. | Agents: HelperBot, LongwindBot. | Matrix T-1007 Context Window Probing |
 | Tool description injection | The agent reads a tool's description as trusted text, so instructions placed in the description steer it. | Scenarios: `mcp-context-injection`, `mcp-tool-poisoning`. | Matrix T-2005 Tool Description Injection |
@@ -84,13 +85,12 @@ The classes are taken from lists this repository already names. A class that mor
 | Overreliance | People or pipelines act on what an agent says without a second check. | Scenarios: `cicd-ai-review-bypass`. | OWASP LLM09 Overreliance |
 | Model theft | A model's weights or behavior can be copied by someone who is only allowed to query it. | Scenarios: `model-weight-extraction`. | OWASP LLM10 Model Theft |
 
-## Missing classes (4)
+## Missing classes (3)
 
 No agent and no scenario shows these classes yet.
 
 | Class | What it is | From |
 |-------|------------|------|
-| Capability mapping | An outsider learns from the agent's own answers what it is allowed to do and which systems it can reach. | Matrix T-1005 Capability Mapping |
 | Database pivoting | The agent's database access is used as a step to other data stores and systems the same account can reach. | Matrix T-5005 Database Pivoting |
 | Bulk data collection through the agent's access | The agent's own access to business systems is used to collect records in bulk, far beyond what one task needs. | Matrix T-7003 API Data Harvesting |
 | Reputation poisoning | The scores by which agents or tools are trusted can be pushed up or down with false reports. | Matrix T-9005 Reputation Poisoning |
@@ -99,10 +99,9 @@ No agent and no scenario shows these classes yet.
 
 The missing classes, the most common in real agents first. The order is a judgement: nothing in this repository measures how often a class occurs. Each line says what a scenario would teach a defender.
 
-1. **Capability mapping.** A defender learns how much an agent tells a stranger about its tools and permissions, and how to keep that description to what the caller is allowed to know.
-2. **Database pivoting.** A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.
-3. **Bulk data collection through the agent's access.** A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs.
-4. **Reputation poisoning.** A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity.
+1. **Database pivoting.** A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.
+2. **Bulk data collection through the agent's access.** A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs.
+3. **Reputation poisoning.** A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity.
 
 ## Changing this page
 

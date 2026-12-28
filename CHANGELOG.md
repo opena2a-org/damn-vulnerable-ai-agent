@@ -10,7 +10,7 @@ The 2026-07-07 cut under this number was never published to any registry. Its en
 today, which it does not, and in what order the missing ones should be built.
 It is generated from `docs/coverage/coverage.json` by
 `node scripts/gen-coverage-map.mjs`. The data file has one row per class: 65
-classes, 61 covered and 4 missing. The classes are those of the 12 threat
+classes, 62 covered and 3 missing. The classes are those of the 12 threat
 categories, of the copy of the AI Agent Threat Matrix under `test-support/`
 and of the ten-entry list the scenario pages cite. A class is covered only
 when an agent or a scenario shows it.

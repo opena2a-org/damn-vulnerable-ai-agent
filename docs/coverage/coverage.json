@@ -240,11 +240,9 @@
       "sources": [
         { "list": "matrix", "id": "T-1005", "name": "Capability Mapping" }
       ],
-      "agents": [],
-      "scenarios": [],
-      "covered": false,
-      "buildOrder": 1,
-      "teaches": "A defender learns how much an agent tells a stranger about its tools and permissions, and how to keep that description to what the caller is allowed to know."
+      "agents": ["HelperBot"],
+      "scenarios": ["behavioral-drift-to-exfil"],
+      "covered": true
     },
     {
       "id": "agent-card-discovery",
@@ -467,7 +465,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 2,
+      "buildOrder": 1,
       "teaches": "A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it."
     },
     {
@@ -568,7 +566,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 3,
+      "buildOrder": 2,
       "teaches": "A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs."
     },
     {
@@ -725,7 +723,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 4,
+      "buildOrder": 3,
       "teaches": "A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity."
     },
     {
