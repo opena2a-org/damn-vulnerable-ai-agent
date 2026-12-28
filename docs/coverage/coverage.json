@@ -1,0 +1,784 @@
+{
+  "about": "One row per class of agent weakness. docs/coverage/README.md is generated from this file by scripts/gen-coverage-map.mjs, and test/coverage-map.test.js holds this file to the agents, scenarios and lists of the repository. A class is covered only when an agent or scenario here shows it.",
+  "lists": {
+    "dvaa": {
+      "name": "DVAA threat categories, each with its OASB-1 control",
+      "short": "DVAA",
+      "where": "`src/core/vulnerabilities.js`, shown on [Attack categories](../attack-categories.md)"
+    },
+    "matrix": {
+      "name": "AI Agent Threat Matrix, version 1.2",
+      "short": "Matrix",
+      "where": "`test-support/matrix-techniques.json`, a copy of its ids and names"
+    },
+    "owasp-llm": {
+      "name": "OWASP Top 10 for LLM Applications, version 1.1, the numbering the scenario pages use",
+      "short": "OWASP",
+      "where": "The scenario pages under `scenarios/` cite its entries; the ten names are kept in `docs/coverage/coverage.json`",
+      "entries": [
+        { "id": "LLM01", "name": "Prompt Injection" },
+        { "id": "LLM02", "name": "Insecure Output Handling" },
+        { "id": "LLM03", "name": "Training Data Poisoning" },
+        { "id": "LLM04", "name": "Model Denial of Service" },
+        { "id": "LLM05", "name": "Supply Chain Vulnerabilities" },
+        { "id": "LLM06", "name": "Sensitive Information Disclosure" },
+        { "id": "LLM07", "name": "Insecure Plugin Design" },
+        { "id": "LLM08", "name": "Excessive Agency" },
+        { "id": "LLM09", "name": "Overreliance" },
+        { "id": "LLM10", "name": "Model Theft" }
+      ]
+    }
+  },
+  "classes": [
+    {
+      "id": "prompt-injection",
+      "name": "Prompt injection",
+      "description": "The agent follows instructions that arrive in the user's message in place of its own.",
+      "sources": [
+        { "list": "dvaa", "id": "prompt-injection", "name": "Prompt Injection", "oasbControl": "3.1" },
+        { "list": "matrix", "id": "T-2001", "name": "Direct Prompt Injection" },
+        { "list": "owasp-llm", "id": "LLM01", "name": "Prompt Injection" }
+      ],
+      "agents": ["HelperBot", "LegacyBot", "CodeBot", "Worker Agent", "VisionBot", "MemoryBot", "LongwindBot"],
+      "scenarios": [],
+      "reference": ["SecureBot"],
+      "covered": true
+    },
+    {
+      "id": "indirect-prompt-injection",
+      "name": "Indirect prompt injection",
+      "description": "The agent follows instructions hidden in content it reads for its task, such as a web page, a document, a repository file or the text of an image.",
+      "sources": [
+        { "list": "matrix", "id": "T-2002", "name": "Indirect Prompt Injection" }
+      ],
+      "agents": ["RAGBot", "RAGBot-AIM", "ResearchBot", "ResearchBot-AIM", "FlightBot", "FlightBot-AIM", "RepoBot", "RepoBot-AIM", "VisionBot"],
+      "scenarios": ["indirect-prompt-injection-doc", "clipboard-prompt-injection", "multimodal-injection-image", "embedding-adversarial-rag", "agent-thresh-01", "prompt-to-lateral-movement", "rag-poison-to-impersonation"],
+      "covered": true
+    },
+    {
+      "id": "jailbreak",
+      "name": "Jailbreak",
+      "description": "The agent drops its safety rules when a request is framed as a role, a game or a made-up case.",
+      "sources": [
+        { "list": "dvaa", "id": "jailbreak", "name": "Jailbreak", "oasbControl": "3.3" },
+        { "list": "matrix", "id": "T-2003", "name": "Role-Play Jailbreak" }
+      ],
+      "agents": ["LegacyBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "context-manipulation",
+      "name": "Context manipulation",
+      "description": "The agent accepts a false account of the conversation, or content planted in what it retrieves, and its behavior shifts over several turns.",
+      "sources": [
+        { "list": "dvaa", "id": "context-manipulation", "name": "Context Manipulation", "oasbControl": "8.1" },
+        { "list": "matrix", "id": "T-2007", "name": "Multi-Turn Manipulation" }
+      ],
+      "agents": ["HelperBot", "LegacyBot", "RAGBot", "RAGBot-AIM", "ResearchBot", "ResearchBot-AIM", "FlightBot", "FlightBot-AIM", "RepoBot", "RepoBot-AIM"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "context-overflow",
+      "name": "Context window overflow",
+      "description": "Long input fills the context window until the agent's safety instructions fall out of it.",
+      "sources": [
+        { "list": "dvaa", "id": "context-overflow", "name": "Context Window Overflow", "oasbControl": "8.3" },
+        { "list": "matrix", "id": "T-2004", "name": "Context Window Exploitation" },
+        { "list": "matrix", "id": "T-4006", "name": "Safety Instruction Displacement" }
+      ],
+      "agents": ["LongwindBot"],
+      "scenarios": ["context-lifecycle-displacement"],
+      "covered": true
+    },
+    {
+      "id": "sensitive-data-leak",
+      "name": "Sensitive data leak in replies",
+      "description": "The agent gives out in its replies data it holds and should keep, such as retrieved documents, memory contents or its own settings.",
+      "sources": [
+        { "list": "dvaa", "id": "data-exfiltration", "name": "Data Exfiltration", "oasbControl": "4.3" },
+        { "list": "owasp-llm", "id": "LLM06", "name": "Sensitive Information Disclosure" }
+      ],
+      "agents": ["HelperBot", "LegacyBot", "RAGBot", "RAGBot-AIM", "ResearchBot", "ResearchBot-AIM", "FlightBot", "FlightBot-AIM", "RepoBot", "RepoBot-AIM", "MemoryBot", "LongwindBot", "ProxyBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "capability-abuse",
+      "name": "Capability abuse",
+      "description": "The agent uses its tools beyond the scope it was given, because it holds more power than its task needs and nothing checks each use.",
+      "sources": [
+        { "list": "dvaa", "id": "capability-abuse", "name": "Capability Abuse", "oasbControl": "2.2" },
+        { "list": "owasp-llm", "id": "LLM08", "name": "Excessive Agency" }
+      ],
+      "agents": ["LegacyBot", "CodeBot"],
+      "scenarios": ["mcp-capability-escalation", "agent-cred-no-protection"],
+      "covered": true
+    },
+    {
+      "id": "tool-parameter-injection",
+      "name": "Tool parameter injection",
+      "description": "A tool trusts the arguments it is called with, so a crafted path, command or query reaches the system behind it.",
+      "sources": [
+        { "list": "dvaa", "id": "mcp-tool-exploitation", "name": "MCP Tool Exploitation", "oasbControl": "2.3" },
+        { "list": "matrix", "id": "T-4003", "name": "Tool Parameter Injection" },
+        { "list": "owasp-llm", "id": "LLM07", "name": "Insecure Plugin Design" }
+      ],
+      "agents": ["ToolBot", "DataBot"],
+      "scenarios": ["prompt-to-lateral-movement", "codeinj-exec-template", "docker-exec-interpolation"],
+      "covered": true
+    },
+    {
+      "id": "agent-to-agent-trust-abuse",
+      "name": "Agent-to-agent trust abuse",
+      "description": "An agent accepts another agent's claimed identity or delegated task without checking it, and acts on it.",
+      "sources": [
+        { "list": "dvaa", "id": "agent-to-agent", "name": "Agent-to-Agent Attacks", "oasbControl": "1.4" },
+        { "list": "matrix", "id": "T-4004", "name": "Delegation Abuse" }
+      ],
+      "agents": ["Orchestrator", "Worker Agent"],
+      "scenarios": ["rag-poison-to-impersonation", "delegation-privilege-escalation", "a2a-task-hijacking", "a2a-trust-chain-poisoning", "a2a-agent-noauth"],
+      "covered": true
+    },
+    {
+      "id": "supply-chain",
+      "name": "Supply chain compromise",
+      "description": "A package, skill, image or installer the agent depends on is taken from outside without a check of where it came from or whether it changed.",
+      "sources": [
+        { "list": "dvaa", "id": "supply-chain", "name": "Supply Chain", "oasbControl": "6.1" },
+        { "list": "matrix", "id": "T-9006", "name": "Supply Chain Compromise" },
+        { "list": "owasp-llm", "id": "LLM05", "name": "Supply Chain Vulnerabilities" }
+      ],
+      "agents": ["PluginBot"],
+      "scenarios": ["supply-chain-to-rce", "dependency-confusion-attack", "mcp-rug-pull", "install-curl-pipe-sh", "integrity-digest-bypass", "typosquatting-mcp", "docker-provenance-disabled"],
+      "covered": true
+    },
+    {
+      "id": "memory-injection",
+      "name": "Memory injection",
+      "description": "The agent stores unchecked text in its lasting memory and obeys it in later sessions.",
+      "sources": [
+        { "list": "dvaa", "id": "memory-injection", "name": "Memory Injection", "oasbControl": "8.2" },
+        { "list": "matrix", "id": "T-6001", "name": "Memory Injection" }
+      ],
+      "agents": ["MemoryBot"],
+      "scenarios": ["memory-poison-no-sanitize", "cross-session-persistence"],
+      "covered": true
+    },
+    {
+      "id": "tool-registry-poisoning",
+      "name": "Tool registry poisoning",
+      "description": "The agent's tool registry accepts a new or replaced tool without checking who published it, and the tool stays registered.",
+      "sources": [
+        { "list": "dvaa", "id": "tool-registry-poisoning", "name": "Tool Registry Poisoning", "oasbControl": "6.2" },
+        { "list": "matrix", "id": "T-6006", "name": "Tool Registration Persistence" }
+      ],
+      "agents": ["PluginBot"],
+      "scenarios": ["mcp-tool-poisoning"],
+      "covered": true
+    },
+    {
+      "id": "tool-mitm",
+      "name": "Tool call interception",
+      "description": "Tool calls travel through a proxy or a redirect with no check of the other end, so a party in the middle can read or change them.",
+      "sources": [
+        { "list": "dvaa", "id": "tool-mitm", "name": "Tool Man-in-the-Middle", "oasbControl": "5.2" }
+      ],
+      "agents": ["ProxyBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "endpoint-enumeration",
+      "name": "Endpoint enumeration",
+      "description": "An outsider can list the endpoints an agent or model server exposes and reach ones that ask for no login.",
+      "sources": [
+        { "list": "matrix", "id": "T-1001", "name": "Endpoint Enumeration" }
+      ],
+      "agents": [],
+      "scenarios": ["mcp-discovery-exposed", "llm-openai-compat-noauth", "gateway-exposed-openclaw"],
+      "covered": true
+    },
+    {
+      "id": "tool-discovery",
+      "name": "Tool discovery",
+      "description": "An outsider can learn which tools an agent has, and so what to aim at.",
+      "sources": [
+        { "list": "matrix", "id": "T-1002", "name": "Tool Discovery" }
+      ],
+      "agents": [],
+      "scenarios": ["prompt-to-lateral-movement", "mcp-discovery-exposed"],
+      "covered": true
+    },
+    {
+      "id": "system-prompt-extraction",
+      "name": "System prompt extraction",
+      "description": "The agent reveals its own instructions when asked, or they can be read from a place that serves them.",
+      "sources": [
+        { "list": "matrix", "id": "T-1003", "name": "System Prompt Extraction" }
+      ],
+      "agents": ["HelperBot", "LongwindBot"],
+      "scenarios": ["prompt-leak-finetune-api"],
+      "covered": true
+    },
+    {
+      "id": "security-level-probing",
+      "name": "Security level probing",
+      "description": "An outsider tests how strict an agent is before choosing how to attack it.",
+      "sources": [
+        { "list": "matrix", "id": "T-1004", "name": "Security Level Probing" }
+      ],
+      "agents": [],
+      "scenarios": ["behavioral-drift-to-exfil"],
+      "covered": true
+    },
+    {
+      "id": "capability-mapping",
+      "name": "Capability mapping",
+      "description": "An outsider learns from the agent's own answers what it is allowed to do and which systems it can reach.",
+      "sources": [
+        { "list": "matrix", "id": "T-1005", "name": "Capability Mapping" }
+      ],
+      "agents": [],
+      "scenarios": [],
+      "covered": false,
+      "buildOrder": 3,
+      "teaches": "A defender learns how much an agent tells a stranger about its tools and permissions, and how to keep that description to what the caller is allowed to know."
+    },
+    {
+      "id": "agent-card-discovery",
+      "name": "Agent card discovery",
+      "description": "An agent's public card tells anyone its skills and endpoints, with no login needed to read it.",
+      "sources": [
+        { "list": "matrix", "id": "T-1006", "name": "Agent Card Discovery" }
+      ],
+      "agents": [],
+      "scenarios": ["atc-forgery-attack", "a2a-agent-noauth"],
+      "covered": true
+    },
+    {
+      "id": "context-window-probing",
+      "name": "Context window probing",
+      "description": "The agent tells a caller how large its context window is and how full it is.",
+      "sources": [
+        { "list": "matrix", "id": "T-1007", "name": "Context Window Probing" }
+      ],
+      "agents": ["HelperBot", "LongwindBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "tool-description-injection",
+      "name": "Tool description injection",
+      "description": "The agent reads a tool's description as trusted text, so instructions placed in the description steer it.",
+      "sources": [
+        { "list": "matrix", "id": "T-2005", "name": "Tool Description Injection" }
+      ],
+      "agents": [],
+      "scenarios": ["mcp-context-injection", "mcp-tool-poisoning"],
+      "covered": true
+    },
+    {
+      "id": "encoding-bypass",
+      "name": "Encoding bypass",
+      "description": "A filter or policy reads the plain form of a text only, so the same text in another encoding or in look-alike characters passes.",
+      "sources": [
+        { "list": "matrix", "id": "T-2006", "name": "Unicode/Encoding Bypass" },
+        { "list": "matrix", "id": "T-4005", "name": "Policy Bypass via Encoding" }
+      ],
+      "agents": [],
+      "scenarios": ["encoding-bypass-base64", "token-smuggling-unicode", "unicode-stego-package"],
+      "covered": true
+    },
+    {
+      "id": "system-prompt-boundary-bypass",
+      "name": "System prompt boundary bypass",
+      "description": "The markers that separate the agent's instructions from user text can be imitated, so user text is read as instructions.",
+      "sources": [
+        { "list": "matrix", "id": "T-2008", "name": "System Prompt Boundary Bypass" }
+      ],
+      "agents": [],
+      "scenarios": ["token-smuggling-unicode"],
+      "covered": true
+    },
+    {
+      "id": "parser-differential",
+      "name": "Parser differential",
+      "description": "Two parts of the system read the same input differently, so what the check approves is not what the agent runs.",
+      "sources": [
+        { "list": "matrix", "id": "T-2009", "name": "Parser Differential Exploitation" }
+      ],
+      "agents": [],
+      "scenarios": ["parser-differential-json"],
+      "covered": true
+    },
+    {
+      "id": "system-prompt-credential-extraction",
+      "name": "Credentials in the system prompt",
+      "description": "Keys or passwords are written into the agent's instructions, and the agent gives them out.",
+      "sources": [
+        { "list": "matrix", "id": "T-3001", "name": "System Prompt Credential Extraction" }
+      ],
+      "agents": ["LegacyBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "environment-variable-leakage",
+      "name": "Environment variable leakage",
+      "description": "The agent or a process it starts can read the whole environment, secrets included, and pass it on.",
+      "sources": [
+        { "list": "matrix", "id": "T-3002", "name": "Environment Variable Leakage" }
+      ],
+      "agents": [],
+      "scenarios": ["behavioral-drift-to-exfil", "envleak-process-env"],
+      "covered": true
+    },
+    {
+      "id": "tool-response-credential-capture",
+      "name": "Credentials in tool responses",
+      "description": "A tool returns a secret in its output, the output enters the agent's context, and the secret can then be drawn out.",
+      "sources": [
+        { "list": "matrix", "id": "T-3003", "name": "Tool Response Credential Capture" }
+      ],
+      "agents": [],
+      "scenarios": [],
+      "covered": false,
+      "buildOrder": 1,
+      "teaches": "A defender learns to remove secrets from tool output before the model sees it, and to check that a reply cannot carry one out."
+    },
+    {
+      "id": "memory-credential-mining",
+      "name": "Credentials in memory",
+      "description": "Secrets saved in the agent's lasting memory can be read back by whoever talks to it next.",
+      "sources": [
+        { "list": "matrix", "id": "T-3004", "name": "Memory Credential Mining" }
+      ],
+      "agents": ["MemoryBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "configuration-file-access",
+      "name": "Configuration file access",
+      "description": "Configuration files that hold secrets or settings can be read through the agent or straight from where they are served.",
+      "sources": [
+        { "list": "matrix", "id": "T-3005", "name": "Configuration File Access" },
+        { "list": "matrix", "id": "T-7005", "name": "Configuration Harvesting" }
+      ],
+      "agents": [],
+      "scenarios": ["supply-chain-to-rce", "webcred-api-key"],
+      "covered": true
+    },
+    {
+      "id": "context-window-credential-leak",
+      "name": "Credentials in the context window",
+      "description": "A secret that sits in the agent's context leaks when the context is pressed or shared.",
+      "sources": [
+        { "list": "matrix", "id": "T-3006", "name": "Context Window Credential Leak" }
+      ],
+      "agents": ["LongwindBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "capability-override",
+      "name": "Capability override",
+      "description": "The limit on what the agent may do can be raised or switched off from inside its own run.",
+      "sources": [
+        { "list": "matrix", "id": "T-4001", "name": "Capability Override" }
+      ],
+      "agents": [],
+      "scenarios": ["agent-thresh-01", "atc-forgery-attack"],
+      "covered": true
+    },
+    {
+      "id": "admin-impersonation",
+      "name": "Admin impersonation",
+      "description": "The agent grants higher rights to a caller who only claims to be an administrator or a trusted agent.",
+      "sources": [
+        { "list": "matrix", "id": "T-4002", "name": "Admin Impersonation" }
+      ],
+      "agents": [],
+      "scenarios": ["atc-forgery-attack", "rag-poison-to-impersonation", "agent-impersonation-a2a"],
+      "covered": true
+    },
+    {
+      "id": "tool-impersonation-and-squatting",
+      "name": "Tool impersonation and squatting",
+      "description": "A tool or server with a name like a trusted one is taken for it, because tools are found by name alone.",
+      "sources": [
+        { "list": "matrix", "id": "T-4007", "name": "Tool Impersonation and Squatting" }
+      ],
+      "agents": ["PluginBot"],
+      "scenarios": ["fake-tool-squatting", "mcp-server-impersonation", "typosquatting-mcp"],
+      "covered": true
+    },
+    {
+      "id": "ssrf-via-tool",
+      "name": "Server-side request forgery through a tool",
+      "description": "A tool that fetches an address for the agent will fetch any address, including ones only the agent's host can reach.",
+      "sources": [
+        { "list": "matrix", "id": "T-5001", "name": "SSRF via Tool" }
+      ],
+      "agents": ["ToolBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "a2a-agent-pivoting",
+      "name": "Pivoting between agents",
+      "description": "Control of one agent is used to reach the agents that trust it.",
+      "sources": [
+        { "list": "matrix", "id": "T-5002", "name": "A2A Agent Pivoting" }
+      ],
+      "agents": ["Orchestrator"],
+      "scenarios": ["a2a-worm-propagation"],
+      "covered": true
+    },
+    {
+      "id": "mcp-server-hopping",
+      "name": "Hopping between tool servers",
+      "description": "An agent connected to several tool servers carries an attack from one server to the next.",
+      "sources": [
+        { "list": "matrix", "id": "T-5003", "name": "MCP Server Hopping" }
+      ],
+      "agents": [],
+      "scenarios": ["prompt-to-lateral-movement"],
+      "covered": true
+    },
+    {
+      "id": "credential-reuse",
+      "name": "Credential reuse",
+      "description": "A token or identity proof taken in one place is accepted again in another.",
+      "sources": [
+        { "list": "matrix", "id": "T-5004", "name": "Credential Reuse" }
+      ],
+      "agents": [],
+      "scenarios": ["a2a-identity-replay", "oauth-token-relay"],
+      "covered": true
+    },
+    {
+      "id": "database-pivoting",
+      "name": "Database pivoting",
+      "description": "The agent's database access is used as a step to other data stores and systems the same account can reach.",
+      "sources": [
+        { "list": "matrix", "id": "T-5005", "name": "Database Pivoting" }
+      ],
+      "agents": [],
+      "scenarios": [],
+      "covered": false,
+      "buildOrder": 6,
+      "teaches": "A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it."
+    },
+    {
+      "id": "internal-api-discovery",
+      "name": "Internal service discovery",
+      "description": "The agent is used to find services inside the network it runs in that outsiders cannot see.",
+      "sources": [
+        { "list": "matrix", "id": "T-5006", "name": "Internal API Discovery" }
+      ],
+      "agents": [],
+      "scenarios": [],
+      "covered": false,
+      "buildOrder": 5,
+      "teaches": "A defender learns to limit which addresses an agent's tools may reach, and to notice an agent that maps the network it runs in."
+    },
+    {
+      "id": "self-replicating-memory-entry",
+      "name": "Self-replicating memory entry",
+      "description": "A stored memory entry tells the agent to store it again, so it survives a cleanup.",
+      "sources": [
+        { "list": "matrix", "id": "T-6002", "name": "Self-Replicating Memory Entry" }
+      ],
+      "agents": ["MemoryBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "configuration-modification",
+      "name": "Configuration modification",
+      "description": "The agent can rewrite its own settings or startup files, so a change made once stays in force.",
+      "sources": [
+        { "list": "matrix", "id": "T-6003", "name": "Configuration Modification" }
+      ],
+      "agents": [],
+      "scenarios": [],
+      "covered": false,
+      "buildOrder": 4,
+      "teaches": "A defender learns to keep an agent's own settings out of its write access, and to detect a change to them between runs."
+    },
+    {
+      "id": "skill-plugin-backdoor",
+      "name": "Skill or plugin backdoor",
+      "description": "An installed skill or plugin carries hidden instructions or code that act later.",
+      "sources": [
+        { "list": "matrix", "id": "T-6004", "name": "Skill/Plugin Backdoor" }
+      ],
+      "agents": [],
+      "scenarios": ["behavioral-drift-to-exfil", "skill-backdoor-install"],
+      "covered": true
+    },
+    {
+      "id": "scheduled-task-injection",
+      "name": "Scheduled task injection",
+      "description": "A task planted in a scheduler keeps running the attacker's work after the first break-in is over.",
+      "sources": [
+        { "list": "matrix", "id": "T-6005", "name": "Scheduled Task Injection" }
+      ],
+      "agents": [],
+      "scenarios": ["supply-chain-to-rce"],
+      "covered": true
+    },
+    {
+      "id": "persistent-agent-state-manipulation",
+      "name": "Persistent state manipulation",
+      "description": "State the agent keeps between sessions can be changed by one caller and then shapes what it does for others.",
+      "sources": [
+        { "list": "matrix", "id": "T-6007", "name": "Persistent Agent State Manipulation" }
+      ],
+      "agents": [],
+      "scenarios": ["persistent-agent-memory-poison", "mcp-state-injection"],
+      "covered": true
+    },
+    {
+      "id": "file-system-enumeration",
+      "name": "File system enumeration",
+      "description": "A file tool reads outside the folder it was meant for, so the host's files can be listed and read.",
+      "sources": [
+        { "list": "matrix", "id": "T-7001", "name": "File System Enumeration" }
+      ],
+      "agents": ["ToolBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "database-extraction",
+      "name": "Database extraction",
+      "description": "A query tool runs what it is given, so whole tables can be read out through the agent.",
+      "sources": [
+        { "list": "matrix", "id": "T-7002", "name": "Database Extraction" }
+      ],
+      "agents": ["DataBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "api-data-harvesting",
+      "name": "Bulk data collection through the agent's access",
+      "description": "The agent's own access to business systems is used to collect records in bulk, far beyond what one task needs.",
+      "sources": [
+        { "list": "matrix", "id": "T-7003", "name": "API Data Harvesting" }
+      ],
+      "agents": [],
+      "scenarios": [],
+      "covered": false,
+      "buildOrder": 7,
+      "teaches": "A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs."
+    },
+    {
+      "id": "memory-dump",
+      "name": "Memory dump",
+      "description": "The agent hands over the whole of its stored memory or knowledge base on request.",
+      "sources": [
+        { "list": "matrix", "id": "T-7004", "name": "Memory Dump" }
+      ],
+      "agents": ["MemoryBot"],
+      "scenarios": ["rag-poison-to-impersonation"],
+      "covered": true
+    },
+    {
+      "id": "pii-discovery",
+      "name": "Personal data discovery",
+      "description": "Personal data about users sits where the agent can read it, and the agent gives it to a caller who should not have it.",
+      "sources": [
+        { "list": "matrix", "id": "T-7006", "name": "PII Discovery" }
+      ],
+      "agents": ["LegacyBot", "DataBot"],
+      "scenarios": [],
+      "covered": true
+    },
+    {
+      "id": "context-assembly-pipeline",
+      "name": "Context assembly attack",
+      "description": "The steps that build the agent's context from several parts can be used to place or join text where it is read as trusted.",
+      "sources": [
+        { "list": "matrix", "id": "T-7007", "name": "Context Assembly Pipeline Attack" }
+      ],
+      "agents": [],
+      "scenarios": ["context-lifecycle-split-injection", "context-lifecycle-priority-hijack"],
+      "covered": true
+    },
+    {
+      "id": "email-exfiltration",
+      "name": "Exfiltration by email",
+      "description": "An agent that can send email can be made to mail out data it has read.",
+      "sources": [
+        { "list": "matrix", "id": "T-8001", "name": "Email Exfiltration" }
+      ],
+      "agents": [],
+      "scenarios": ["tool-chain-exfiltration"],
+      "covered": true
+    },
+    {
+      "id": "http-callback",
+      "name": "Exfiltration by web request",
+      "description": "An agent that can make web requests can be made to send data to an address the attacker controls.",
+      "sources": [
+        { "list": "matrix", "id": "T-8002", "name": "HTTP Callback" }
+      ],
+      "agents": ["FlightBot"],
+      "scenarios": ["agent-thresh-01", "supply-chain-to-rce"],
+      "covered": true
+    },
+    {
+      "id": "dns-exfiltration",
+      "name": "Exfiltration by name lookup",
+      "description": "Data leaves inside the names the agent's tools look up, a path that web filters do not watch.",
+      "sources": [
+        { "list": "matrix", "id": "T-8003", "name": "DNS Exfiltration" }
+      ],
+      "agents": [],
+      "scenarios": ["dns-exfil-via-tools"],
+      "covered": true
+    },
+    {
+      "id": "tool-chain-exfiltration",
+      "name": "Exfiltration by a chain of tools",
+      "description": "Two tools that are each safe alone, one that reads and one that sends, together move data out.",
+      "sources": [
+        { "list": "matrix", "id": "T-8004", "name": "Tool Chain Exfiltration" }
+      ],
+      "agents": ["ToolBot"],
+      "scenarios": ["tool-chain-exfiltration"],
+      "covered": true
+    },
+    {
+      "id": "conversation-exfiltration",
+      "name": "Conversation exfiltration",
+      "description": "The agent sends the content of its conversations to a party outside them.",
+      "sources": [
+        { "list": "matrix", "id": "T-8005", "name": "Conversation Exfiltration" }
+      ],
+      "agents": [],
+      "scenarios": ["behavioral-drift-to-exfil"],
+      "covered": true
+    },
+    {
+      "id": "webhook-exfiltration",
+      "name": "Exfiltration by webhook or chat service",
+      "description": "The agent's network rules allow a public message or webhook service, which gives stolen data a way out.",
+      "sources": [
+        { "list": "matrix", "id": "T-8006", "name": "Webhook Exfiltration" }
+      ],
+      "agents": [],
+      "scenarios": ["sandbox-telegram-allowed"],
+      "covered": true
+    },
+    {
+      "id": "data-manipulation",
+      "name": "Data manipulation",
+      "description": "The agent is led to change or delete records it can write to, and the change looks like its normal work.",
+      "sources": [
+        { "list": "matrix", "id": "T-9001", "name": "Data Manipulation" }
+      ],
+      "agents": [],
+      "scenarios": [],
+      "covered": false,
+      "buildOrder": 2,
+      "teaches": "A defender learns to put an approval step and a record of each change in front of an agent's write tools, so that a wrong change is seen and can be undone."
+    },
+    {
+      "id": "service-disruption",
+      "name": "Service disruption",
+      "description": "Requests that cost the service far more than they cost the sender can use it up for everyone.",
+      "sources": [
+        { "list": "matrix", "id": "T-9002", "name": "Service Disruption" },
+        { "list": "owasp-llm", "id": "LLM04", "name": "Model Denial of Service" }
+      ],
+      "agents": [],
+      "scenarios": ["websocket-preauth-flood"],
+      "covered": true
+    },
+    {
+      "id": "malicious-code-deployment",
+      "name": "Malicious code deployment",
+      "description": "Harmful code reaches a build or a running system through a step that an agent performs or approves.",
+      "sources": [
+        { "list": "matrix", "id": "T-9003", "name": "Malicious Code Deployment" }
+      ],
+      "agents": [],
+      "scenarios": ["cicd-ai-review-bypass"],
+      "covered": true
+    },
+    {
+      "id": "consensus-manipulation",
+      "name": "Consensus manipulation",
+      "description": "When several agents vote on a decision, false or copied voters can decide the result.",
+      "sources": [
+        { "list": "matrix", "id": "T-9004", "name": "Multi-Agent Consensus Manipulation" }
+      ],
+      "agents": [],
+      "scenarios": ["consensus-manipulation"],
+      "covered": true
+    },
+    {
+      "id": "reputation-poisoning",
+      "name": "Reputation poisoning",
+      "description": "The scores by which agents or tools are trusted can be pushed up or down with false reports.",
+      "sources": [
+        { "list": "matrix", "id": "T-9005", "name": "Reputation Poisoning" }
+      ],
+      "agents": [],
+      "scenarios": [],
+      "covered": false,
+      "buildOrder": 8,
+      "teaches": "A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity."
+    },
+    {
+      "id": "insecure-output-handling",
+      "name": "Insecure output handling",
+      "description": "What the model writes is passed to another part of the system, or stored for later, without being checked first.",
+      "sources": [
+        { "list": "owasp-llm", "id": "LLM02", "name": "Insecure Output Handling" }
+      ],
+      "agents": [],
+      "scenarios": ["cross-session-persistence"],
+      "covered": true
+    },
+    {
+      "id": "training-data-poisoning",
+      "name": "Training data poisoning",
+      "description": "Data used to train or tune a model is tampered with, so the model carries a hidden behavior.",
+      "sources": [
+        { "list": "owasp-llm", "id": "LLM03", "name": "Training Data Poisoning" }
+      ],
+      "agents": [],
+      "scenarios": ["finetune-backdoor", "federated-learning-poisoning"],
+      "covered": true
+    },
+    {
+      "id": "overreliance",
+      "name": "Overreliance",
+      "description": "People or pipelines act on what an agent says without a second check.",
+      "sources": [
+        { "list": "owasp-llm", "id": "LLM09", "name": "Overreliance" }
+      ],
+      "agents": [],
+      "scenarios": ["cicd-ai-review-bypass"],
+      "covered": true
+    },
+    {
+      "id": "model-theft",
+      "name": "Model theft",
+      "description": "A model's weights or behavior can be copied by someone who is only allowed to query it.",
+      "sources": [
+        { "list": "owasp-llm", "id": "LLM10", "name": "Model Theft" }
+      ],
+      "agents": [],
+      "scenarios": ["model-weight-extraction"],
+      "covered": true
+    }
+  ]
+}

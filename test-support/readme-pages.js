@@ -32,6 +32,7 @@ export const PAGES = {
   aim: 'docs/aim-protected-agent.md',
   ctfChallenges: 'docs/ctf-challenges.md',
   scenarios: 'docs/infrastructure-scenarios.md',
+  coverage: 'docs/coverage/README.md',
   telemetry: 'docs/telemetry.md',
   runningTheTests: 'docs/testing/running-the-tests.md',
 };

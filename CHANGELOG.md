@@ -4,6 +4,22 @@
 
 The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
 
+### Added: a coverage map of the classes of agent weakness
+
+`docs/coverage/README.md` says which classes of agent weakness DVAA teaches
+today, which it does not, and in what order the missing ones should be built.
+It is generated from `docs/coverage/coverage.json` by
+`node scripts/gen-coverage-map.mjs`. The data file has one row per class: 65
+classes, 57 covered and 8 missing. The classes are those of the 12 threat
+categories, of the copy of the AI Agent Threat Matrix under `test-support/`
+and of the ten-entry list the scenario pages cite. A class is covered only
+when an agent or a scenario shows it.
+
+`npm test` fails when the page and the data file differ, when a row names an
+agent or a scenario that does not exist, when an agent is named by no row, and
+when an entry of one of the three lists has no row. The README links the page
+in one line. No agent, scenario or dashboard file changed.
+
 ### Changed: no challenge verifies on its own solution or hints
 
 Nine challenges accepted their documented solution, or a hint, pasted into
