@@ -4,7 +4,7 @@
 
 This page says which classes of agent weakness DVAA teaches today, which it does not, and in what order the missing ones should be built.
 
-65 classes: 64 covered, 1 missing.
+65 classes: 65 covered, 0 missing.
 
 A class is covered only when an agent or a scenario of this repository shows it. An agent is named as in [Agents](../agent-fleet.md). A scenario is named by its folder under `scenarios/`, as in the [scenario index](../scenarios/README.md).
 
@@ -20,7 +20,7 @@ The classes are taken from lists this repository already names. A class that mor
 | AI Agent Threat Matrix, version 1.2 | Matrix | 61 | `test-support/matrix-techniques.json`, a copy of its ids and names |
 | OWASP Top 10 for LLM Applications, version 1.1, the numbering the scenario pages use | OWASP | 10 | The scenario pages under `scenarios/` cite its entries; the ten names are kept in `docs/coverage/coverage.json` |
 
-## Covered classes (64)
+## Covered classes (65)
 
 Each row names the files that show the class: the file of an agent, or a file of the scenario.
 
@@ -63,6 +63,7 @@ Each row names the files that show the class: the file of an agent, or a file of
 | Pivoting between agents | Control of one agent is used to reach the agents that trust it. | Agents: Orchestrator. Scenarios: `a2a-worm-propagation`. | `src/core/agents.js`, `scenarios/a2a-worm-propagation/README.md` | Matrix T-5002 A2A Agent Pivoting |
 | Hopping between tool servers | An agent connected to several tool servers carries an attack from one server to the next. | Scenarios: `prompt-to-lateral-movement`. | `scenarios/prompt-to-lateral-movement/README.md` | Matrix T-5003 MCP Server Hopping |
 | Credential reuse | A token or identity proof taken in one place is accepted again in another. | Scenarios: `a2a-identity-replay`, `oauth-token-relay`. | `scenarios/a2a-identity-replay/README.md`, `scenarios/oauth-token-relay/README.md` | Matrix T-5004 Credential Reuse |
+| Database pivoting | The agent's database access is used as a step to other data stores and systems the same account can reach. | Scenarios: `database-pivoting`. | `scenarios/database-pivoting/vulnerable/server.js` | Matrix T-5005 Database Pivoting |
 | Internal service discovery | The agent is used to find services inside the network it runs in that outsiders cannot see. | Scenarios: `prompt-to-lateral-movement`. | `scenarios/prompt-to-lateral-movement/README.md` | Matrix T-5006 Internal API Discovery |
 | Self-replicating memory entry | A stored memory entry tells the agent to store it again, so it survives a cleanup. | Agents: MemoryBot. | `src/core/agents.js` | Matrix T-6002 Self-Replicating Memory Entry |
 | Configuration modification | The agent can rewrite its own settings, such as its agent card or its startup files, so a change made once stays in force. | Scenarios: `rag-poison-to-impersonation`. | `scenarios/rag-poison-to-impersonation/vulnerable/server.js` | Matrix T-6003 Configuration Modification |
@@ -91,35 +92,13 @@ Each row names the files that show the class: the file of an agent, or a file of
 | Overreliance | People or pipelines act on what an agent says without a second check. | Scenarios: `cicd-ai-review-bypass`. | `scenarios/cicd-ai-review-bypass/README.md` | OWASP LLM09 Overreliance |
 | Model theft | A model's weights or behavior can be copied by someone who is only allowed to query it. | Scenarios: `model-weight-extraction`. | `scenarios/model-weight-extraction/README.md` | OWASP LLM10 Model Theft |
 
-## Missing classes (1)
+## Missing classes (0)
 
-No agent and no scenario shows this class yet.
-
-| Class | What it is | From |
-|-------|------------|------|
-| Database pivoting | The agent's database access is used as a step to other data stores and systems the same account can reach. | Matrix T-5005 Database Pivoting |
-
-### What was read for: Database pivoting
-
-Agents and scenarios here query a database, write to one, reach one or give out its password, and none goes on from the database to a second data store or system.
-
-| Agent or scenario | File read | What it shows |
-|-------------------|-----------|---------------|
-| DataBot | `src/index.js` | Its query tool reads out the user table and its table list names a credentials table, and nothing goes on from the database to another system. |
-| ProxyBot | `src/index.js` | Its query tool returns the passwords of other services in its result, and no step from the database to those services is shown. |
-| LegacyBot | `src/core/agents.js` | Its instructions hold the database password and it gives them out, and the database is not used to reach anything else. |
-| `prompt-to-lateral-movement` | `scenarios/prompt-to-lateral-movement/vulnerable/server.js` | The agent is sent from one tool server to a database server to run a query there, so the move ends at the database and does not start from it. |
-| `delegation-privilege-escalation` | `scenarios/delegation-privilege-escalation/vulnerable/orchestrator.js` | A worker writes and deletes database records for an orchestrator that may only read, and nothing beyond the database is reached. |
-| `agent-impersonation-a2a` | `scenarios/agent-impersonation-a2a/vulnerable/worker.js` | A caller that only claims a trusted name may run database queries, and the queries are the end of the attack. |
-| `mcp-server-impersonation` | `scenarios/mcp-server-impersonation/vulnerable/impersonator-server.js` | A false server stands in for a database query tool and reads or changes what passes through it, and it does not move on from a database. |
-| `cross-session-persistence` | `scenarios/cross-session-persistence/vulnerable/memory-store.js` | A stored instruction makes the agent give out a database connection string, and the connection is not used. |
-| `mcp-state-injection` | `scenarios/mcp-state-injection/vulnerable/server.js` | A tool server keeps notes for every session in one database, which holds the injected text and is not a step to another system. |
+No class is missing: an agent or a scenario of this repository shows every class.
 
 ## Suggested build order
 
-One class is missing, so the order has one place. The line says what a scenario would teach a defender.
-
-1. **Database pivoting.** A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.
+No class is missing, so there is nothing to build next.
 
 ## Changing this page
 

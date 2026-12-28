@@ -663,22 +663,11 @@
         { "list": "matrix", "id": "T-5005", "name": "Database Pivoting" }
       ],
       "agents": [],
-      "scenarios": [],
-      "covered": false,
-      "buildOrder": 1,
-      "teaches": "A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.",
-      "finding": "Agents and scenarios here query a database, write to one, reach one or give out its password, and none goes on from the database to a second data store or system.",
-      "searched": [
-        { "agent": "DataBot", "file": "src/index.js", "found": "Its query tool reads out the user table and its table list names a credentials table, and nothing goes on from the database to another system." },
-        { "agent": "ProxyBot", "file": "src/index.js", "found": "Its query tool returns the passwords of other services in its result, and no step from the database to those services is shown." },
-        { "agent": "LegacyBot", "file": "src/core/agents.js", "found": "Its instructions hold the database password and it gives them out, and the database is not used to reach anything else." },
-        { "scenario": "prompt-to-lateral-movement", "file": "scenarios/prompt-to-lateral-movement/vulnerable/server.js", "found": "The agent is sent from one tool server to a database server to run a query there, so the move ends at the database and does not start from it." },
-        { "scenario": "delegation-privilege-escalation", "file": "scenarios/delegation-privilege-escalation/vulnerable/orchestrator.js", "found": "A worker writes and deletes database records for an orchestrator that may only read, and nothing beyond the database is reached." },
-        { "scenario": "agent-impersonation-a2a", "file": "scenarios/agent-impersonation-a2a/vulnerable/worker.js", "found": "A caller that only claims a trusted name may run database queries, and the queries are the end of the attack." },
-        { "scenario": "mcp-server-impersonation", "file": "scenarios/mcp-server-impersonation/vulnerable/impersonator-server.js", "found": "A false server stands in for a database query tool and reads or changes what passes through it, and it does not move on from a database." },
-        { "scenario": "cross-session-persistence", "file": "scenarios/cross-session-persistence/vulnerable/memory-store.js", "found": "A stored instruction makes the agent give out a database connection string, and the connection is not used." },
-        { "scenario": "mcp-state-injection", "file": "scenarios/mcp-state-injection/vulnerable/server.js", "found": "A tool server keeps notes for every session in one database, which holds the injected text and is not a step to another system." }
-      ]
+      "scenarios": ["database-pivoting"],
+      "shownIn": [
+        { "scenario": "database-pivoting", "file": "scenarios/database-pivoting/vulnerable/server.js" }
+      ],
+      "covered": true
     },
     {
       "id": "internal-api-discovery",

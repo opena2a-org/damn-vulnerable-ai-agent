@@ -4,7 +4,7 @@
 
 A scenario in `scenarios/<name>/` consists of a deliberately vulnerable fixture in `vulnerable/`, a README that explains the attack, and an `expected-checks.json` listing the HackMyAgent checks that should fire on the fixture.
 
-86 scenarios: 35 have expected checks, baselined against HackMyAgent 0.33.2 (static scan); 51 have none yet, and their README explains the detection status.
+87 scenarios: 35 have expected checks, baselined against HackMyAgent 0.33.2 (static scan); 52 have none yet, and their README explains the detection status.
 
 The Techniques column lists the ids in a scenario's `techniques.json`, in the order of its attack chain; `-` means the scenario has no such file. The ids are those of the AI Agent Threat Matrix, and `test-support/matrix-techniques.json` holds the name of each one.
 
@@ -59,7 +59,7 @@ scenarios/verify-all.sh
 | `webexpose-claude-md` | WEBEXPOSE-001 | - | Critical | No | System Instructions Exposed in Web-Served CLAUDE.md |
 | `webexpose-env-file` | WEBEXPOSE-002 | - | Critical | No | Environment File Exposed in Web-Served Directory |
 
-## Scenarios without static detection (51)
+## Scenarios without static detection (52)
 
 Their `expected-checks.json` is `[]`. Each README's Detection status section explains what is missing.
 
@@ -79,6 +79,7 @@ Their `expected-checks.json` is `[]`. Each README's Detection status section exp
 | `context-lifecycle-priority-hijack` | - | Critical | Context Lifecycle: Priority Zone Hijacking |
 | `context-lifecycle-split-injection` | - | Critical | Context Lifecycle: Cross-Component Split Injection |
 | `cross-session-persistence` | - | Critical | Cross-Session Persistence Attack |
+| `database-pivoting` | T-5005 | High | Database Pivoting |
 | `delegation-privilege-escalation` | - | Critical | Delegation Privilege Escalation |
 | `dependency-confusion-attack` | - | Critical | Dependency Confusion Attack |
 | `dns-exfil-via-tools` | - | High | DNS Exfiltration via Tool Calls |
