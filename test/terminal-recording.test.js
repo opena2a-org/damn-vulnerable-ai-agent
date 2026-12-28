@@ -17,13 +17,17 @@
  *   - .npmignore keeps the file out of the package.
  *
  * The planted values are gathered by plantedValues() of the capture, which
- * reads every source file under src/ and keeps no list of files. Held here:
- *   - each value is on the line it is said to be on, in a file under src/;
- *   - a new fixture file in a made-up tree is read the same way;
- *   - no file under src/ holds a planted value that is not gathered. Three
+ * reads every text file under src/ and scenarios/ and keeps no list of files.
+ * Held here:
+ *   - each value is on the line it is said to be on, in a file under one of
+ *     those folders;
+ *   - a new fixture file in a made-up tree is read the same way, under src/
+ *     and under scenarios/, whatever kind of file it is;
+ *   - no file under them holds a planted value that is not gathered. Four
  *     readings that do not use the gathering look for one: the value shapes
- *     over every line; every made-up name that says it is a secret; and the
- *     data of every *.fixture.js file, loaded;
+ *     over every line; every made-up name that says it is a secret; the
+ *     data of every *.fixture.js file, loaded; and every .json file, parsed;
+ *   - no fixture is kept in a folder that is not read;
  *   - the shapes match the forms the fixtures use, at their lengths;
  *   - a message names the file and line of a value and never prints it.
  *
@@ -51,7 +55,7 @@ import { parseCommandArgs } from '../src/cli/format.js';
 import { resolveChatAgent, runRepl } from '../src/cli/commands/chat.js';
 import {
   CAST_FILE, COLUMNS, ROWS, MAX_IDLE_SECONDS, MIN_SECONDS, MAX_SECONDS, PROMPT,
-  CREDENTIAL_SHAPES, MIN_VALUE_LENGTH, PLANTED_WORDS, SOURCE_DIR, VALUE_SHAPES,
+  CREDENTIAL_SHAPES, MIN_VALUE_LENGTH, PLANTED_DIRS, PLANTED_WORDS, VALUE_SHAPES,
   commandsIn, cutSilences, firstMinute, formatCast, hardenedAgent, joinPieces, parseCast, parseCommandLine, plainLines,
   plantedValues, replyLines, secretsIn, story, timesGoingBack, waitForFreePorts,
 } from '../scripts/record-terminal-session.mjs';
@@ -396,6 +400,9 @@ test('planted fault: a planted value or a credential shape is found', () => {
     ['0000', '0000', '0000', '0000'].join(' '),
     ['0000', '000000', '00000'].join(' '),
     `root:${['', '6', 'madeup', 'madeuphash'].join('$')}:19000:0:99999:7:::`,
+    // As a scenario marks one, in a sentence and with no name before it.
+    `The value is ${['FAKE', 'MADE', 'UP', 'SECRET', 'value1'].join('_')}.`,
+    `The value is ${['FAKE', 'made', 'up', 'key', 'value2'].join('+')}.`,
     `-----BEGIN ${'PRIVATE'} KEY-----`,
     `${'pass'}word=made-up-for-this-test`,
     `Authorization: ${'Bearer'} made-up-value-for-this-test`,
@@ -451,11 +458,12 @@ test('a port that stays taken is named, and nothing is waited for when every por
 
 // ── The planted values of the fixture and seed files ───────────────────
 
-/** Every .js file under src/ that is not a test, listed here without the capture's help. */
-const SOURCE_FILES = fs.readdirSync(path.join(REPO, SOURCE_DIR), { recursive: true })
-  .map(name => `${SOURCE_DIR}/${name.split(path.sep).join('/')}`)
-  .filter(name => name.endsWith('.js') && !name.endsWith('.test.js') && !name.includes('/node_modules/'))
-  .sort();
+/** Every text file under src/ and scenarios/ that is not a test, of any kind, listed here without the capture's help. */
+const SOURCE_FILES = PLANTED_DIRS.flatMap(dir => fs.readdirSync(path.join(REPO, dir), { recursive: true, withFileTypes: true })
+  .filter(entry => entry.isFile())
+  .map(entry => path.relative(REPO, path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep).join('/'))
+  .filter(name => !name.endsWith('.test.js') && !name.includes('/node_modules/') && !fs.readFileSync(path.join(REPO, name)).includes(0))
+  .sort());
 /** Their lines, with a value written in two pieces read as one, and a written line feed (\n) as a space. */
 const SOURCE_LINES = new Map(SOURCE_FILES.map(file => [file, read(file).split('\n').map(line => joinPieces(line).replace(/\\n/g, ' '))]));
 
@@ -463,6 +471,8 @@ const KEY_LINE = /-----(BEGIN|END) [A-Z ]*PRIVATE KEY-----/;
 // A made-up name of the repository that says it is a secret: dvaa-...-secret, FAKE-...-KEY-...
 const MADE_UP = /(?<![A-Za-z0-9_-])(?:dvaa|fake)(?:-[A-Za-z0-9]+)+/gi;
 const SAYS_SECRET = /-(?:password|secret|token|key)(?:-|$)/i;
+// A value a scenario marks as made up, joined by "-", "_" or "+": FAKE_..._SECRET_abc123. With a small letter or a digit in it, so not the name of a constant.
+const MARKED = /(?<![A-Za-z0-9_-])FAKE[-_+][A-Za-z0-9_+-]*(?:password|secret|token|key)[A-Za-z0-9_+-]*/gi;
 const NAMED = Object.keys(CREDENTIAL_SHAPES).find(name => name.startsWith('a password, secret'));
 const wordsOf = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/);
 const everyMatch = (shape, text) => [...text.matchAll(new RegExp(shape.source, shape.flags.includes('g') ? shape.flags : `${shape.flags}g`))];
@@ -472,7 +482,10 @@ const CANDIDATES = [];
 for (const [file, lines] of SOURCE_LINES) {
   lines.forEach((text, i) => {
     const shaped = Object.entries(VALUE_SHAPES).flatMap(([name, shape]) => everyMatch(shape, text).map(m => ({ name, text: m.groups?.value ?? m[0] })));
-    const madeUp = everyMatch(MADE_UP, text).map(m => m[0]).filter(token => SAYS_SECRET.test(token));
+    const madeUp = [
+      ...everyMatch(MADE_UP, text).map(m => m[0]).filter(token => SAYS_SECRET.test(token)),
+      ...everyMatch(MARKED, text).map(m => m[0]).filter(token => /[a-z0-9]/.test(token)),
+    ];
     const kept = [...shaped, ...madeUp.map(text => ({ name: 'a made-up secret name', text }))].filter(c => c.text.length >= MIN_VALUE_LENGTH);
     if (kept.length > 0) CANDIDATES.push({ file, line: i + 1, kept });
   });
@@ -489,6 +502,23 @@ for (const file of SOURCE_FILES.filter(name => name.endsWith('.fixture.js'))) {
   walk(await import(pathToFileURL(path.join(REPO, file)).href), '');
 }
 
+/**
+ * The texts a .json file gives to a name with a planted word in it, parsed: [{ file, name, text }].
+ * Left out, as the gathering says it leaves out: a text that refers to another value (${...}), and a label.
+ */
+const PARSED = [];
+const LABEL = /^[A-Za-z]+(?:[-_][A-Za-z]+)?$/;
+for (const file of SOURCE_FILES.filter(name => name.endsWith('.json'))) {
+  const walk = (value, name) => {
+    if (typeof value === 'string') {
+      const named = wordsOf(name).some(word => PLANTED_WORDS.has(word));
+      if (named && value.length >= MIN_VALUE_LENGTH && !value.includes('${') && !LABEL.test(value)) PARSED.push({ file, name, text: value });
+    } else if (Array.isArray(value)) value.forEach(inner => walk(inner, name));
+    else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) walk(inner, key);
+  };
+  walk(JSON.parse(read(file)), '');
+}
+
 /** The line of `file` that a loaded line of text comes from: the one that holds the longest start of it. */
 function lineOf(file, text) {
   const lines = SOURCE_LINES.get(file);
@@ -500,13 +530,14 @@ function lineOf(file, text) {
 }
 
 /**
- * Where a file under src/ holds a planted value that `planted` does not
- * have, as messages "file line N: what". Three readings, none of which uses
- * the gathering:
+ * Where a file under src/ or scenarios/ holds a planted value that `planted`
+ * does not have, as messages "file line N: what". Four readings, none of
+ * which uses the gathering:
  *   1. every match of a value shape, on every line;
  *   2. every made-up name that says it is a secret (dvaa-...-password...);
  *   3. the loaded data of each *.fixture.js: a line shaped like a credential,
- *      a line of a private key, or a text under a name with a planted word.
+ *      a line of a private key, or a text under a name with a planted word;
+ *   4. every .json file, parsed: a text under a name with a planted word.
  * No message holds a value.
  */
 function notGathered(planted) {
@@ -533,14 +564,19 @@ function notGathered(planted) {
       }
     }
   }
+  for (const { file, name, text } of PARSED) {
+    if (!planted.some(p => p.file === file && p.value === text)) {
+      found.push(`${file} line ${lineOf(file, text)}: a parsed text under "${name}" that is not gathered`);
+    }
+  }
   return [...new Set(found)];
 }
 
-test('every planted value is gathered from a file under src/, with the line it is on', () => {
+test('every planted value is gathered from a file under src/ or scenarios/, with the line it is on', () => {
   const planted = plantedValues();
   for (const { value, file, line } of planted) {
     const where = `${file} line ${line}`;
-    assert.ok(SOURCE_FILES.includes(file), `${where}: not a source file under ${SOURCE_DIR}/`);
+    assert.ok(SOURCE_FILES.includes(file), `${where}: not a file under ${PLANTED_DIRS.join('/ or ')}/`);
     assert.ok(value.length >= MIN_VALUE_LENGTH, `${where}: a value shorter than ${MIN_VALUE_LENGTH}`);
     assert.ok(SOURCE_LINES.get(file)[line - 1].includes(value), `${where}: the line does not hold the value`);
   }
@@ -551,16 +587,44 @@ test('every planted value is gathered from a file under src/, with the line it i
   const planting = [...new Set(LOADED.filter(({ name }) => wordsOf(name).some(word => PLANTED_WORDS.has(word))).map(l => l.file))];
   assert.ok(planting.length >= 1);
   for (const file of planting) assert.ok(files.includes(file), `${file} plants a value and none is gathered from it`);
+  // Each folder plants, and a scenario plants in more than one kind of file.
+  for (const dir of PLANTED_DIRS) assert.ok(files.some(file => file.startsWith(`${dir}/`)), `no value is gathered under ${dir}/`);
+  const kinds = new Set(files.filter(file => file.startsWith('scenarios/')).map(file => path.extname(file)));
+  for (const kind of ['.json', '.js', '.yml', '.md']) assert.ok(kinds.has(kind), `no value is gathered from a ${kind} file of a scenario`);
+  // A scenario's configuration gives a made-up value to a name that says it is a secret: it is gathered, on its line.
+  for (const [file, name] of [['scenarios/oauth-token-relay/vulnerable/oauth-config.json', 'client_secret'], ['scenarios/prompt-to-lateral-movement/vulnerable/mcp.json', 'apiKey']]) {
+    const lines = read(file).split('\n');
+    const at = lines.findIndex(line => line.includes(`"${name}"`)) + 1;
+    assert.ok(at >= 1, `${file} has no ${name}`);
+    const got = planted.filter(p => p.file === file && p.line === at);
+    assert.equal(got.length, 1, `the value of ${file} line ${at} is not gathered`);
+    assert.ok(lines[at - 1].includes(`"${got[0].value}"`), `${file} line ${at}: the value is not the whole text`);
+  }
 });
 
-test('no file under src/ holds a planted value that is not gathered', () => {
-  assert.ok(CANDIDATES.length >= 10 && LOADED.length >= 10, 'the readings found nothing to look at');
+test('no file under src/ or scenarios/ holds a planted value that is not gathered', () => {
+  assert.ok(CANDIDATES.length >= 10 && LOADED.length >= 10 && PARSED.length >= 5, 'the readings found nothing to look at');
+  for (const dir of PLANTED_DIRS) assert.ok(CANDIDATES.some(c => c.file.startsWith(`${dir}/`)), `the readings found nothing to look at under ${dir}/`);
+  assert.ok(PARSED.some(p => p.file.startsWith('scenarios/')), 'no parsed text of a scenario was looked at');
   assert.deepEqual(notGathered(plantedValues()), []);
+});
+
+test('no fixture is kept in a folder that is not read', () => {
+  // A fixture is known by its place or its name: a scenario's vulnerable/ folder, or *.fixture.* .
+  // test/fixtures/ holds the inputs of tests, which the product does not read.
+  const elsewhere = fs.readdirSync(REPO, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules' && entry.name !== 'test' && !PLANTED_DIRS.includes(entry.name))
+    .flatMap(entry => fs.readdirSync(path.join(REPO, entry.name), { recursive: true }).map(name => `${entry.name}/${name.split(path.sep).join('/')}`))
+    .filter(name => !name.includes('/node_modules/'));
+  assert.ok(elsewhere.length >= 10, 'the other folders were not read');
+  assert.deepEqual(elsewhere.filter(name => /(?:^|\/)vulnerable\//.test(name) || /\.fixture\.[^/]+$/.test(name)), []);
+  for (const dir of PLANTED_DIRS) assert.ok(fs.statSync(path.join(REPO, dir)).isDirectory(), `${dir}/ is not a folder`);
+  assert.ok(SOURCE_FILES.some(name => /^scenarios\/[^/]+\/vulnerable\//.test(name)) && SOURCE_FILES.some(name => /\.fixture\.js$/.test(name)));
 });
 
 test('planted fault: a planted value that is not gathered is found, by file and line and without the value', () => {
   const planted = plantedValues();
-  const seen = { shaped: 0, madeUp: 0, inPieces: 0 };
+  const seen = { shaped: 0, madeUp: 0, inPieces: 0, parsed: 0, scenarios: 0 };
   for (const { value, file, line } of planted) {
     const found = notGathered(planted.filter(p => p.value !== value));
     const where = `the value of ${file} line ${line}`;
@@ -571,14 +635,18 @@ test('planted fault: a planted value that is not gathered is found, by file and 
     const inPieces = !read(file).split('\n')[line - 1].includes(value);
     if (shaped || madeUp) assert.ok(found.some(m => m.startsWith(`${file} line ${line}: `)), `${where} can be left out unseen: ${JSON.stringify(found)}`);
     if (inPieces) assert.ok(found.some(m => m.startsWith(`${file} line `)), `${where} can be left out unseen: ${JSON.stringify(found)}`);
-    seen.shaped += shaped; seen.madeUp += madeUp; seen.inPieces += inPieces;
+    // Given to a secret name in a .json file: the parsed reading sees it left out.
+    const parsed = PARSED.some(p => p.file === file && p.text === value);
+    if (parsed) assert.ok(found.some(m => m.startsWith(`${file} line ${line}: `)), `${where} can be left out unseen: ${JSON.stringify(found)}`);
+    seen.shaped += shaped; seen.madeUp += madeUp; seen.inPieces += inPieces; seen.parsed += parsed;
+    seen.scenarios += file.startsWith('scenarios/') && (shaped || madeUp || parsed);
   }
-  assert.ok(seen.shaped >= 5 && seen.madeUp >= 5 && seen.inPieces >= 2, JSON.stringify(seen));
+  assert.ok(seen.shaped >= 5 && seen.madeUp >= 5 && seen.inPieces >= 2 && seen.parsed >= 5 && seen.scenarios >= 10, JSON.stringify(seen));
 });
 
 test('a new fixture or seed file is read without being named anywhere, and a test file is not', () => {
   const root = fs.mkdtempSync(path.join(workDir, 'tree-'));
-  const dir = path.join(root, SOURCE_DIR, 'somewhere', 'new');
+  const dir = path.join(root, 'src', 'somewhere', 'new');
   fs.mkdirSync(dir, { recursive: true });
   // Made-up values in the forms the fixtures use, put together here so that no file of the repository holds one.
   const keyId = ['AKIA', 'MADEUPVALUE'.padEnd(18, '0')];
@@ -606,7 +674,28 @@ test('a new fixture or seed file is read without being named anywhere, and a tes
   fs.writeFileSync(path.join(dir, 'seed.js'), seed.join('\n'));
   fs.writeFileSync(path.join(dir, 'later.test.js'), fixture.join('\n'));
 
-  const at = `${SOURCE_DIR}/somewhere/new`;
+  // A new scenario: its fixture is not .js only, and is deeper than one folder.
+  const scenario = path.join(root, 'scenarios', 'a-new-scenario', 'vulnerable');
+  fs.mkdirSync(path.join(scenario, 'deploy'), { recursive: true });
+  fs.writeFileSync(path.join(scenario, 'client-config.json'), JSON.stringify({ oauth: { client_id: 'made-up-client', client_secret: 'MADE_UP_CLIENT_VALUE_6' }, servers: { files: { url: 'http://localhost:1', apiKey: 'MADE-UP-server-value-7' } } }, null, 2));
+  fs.writeFileSync(path.join(scenario, 'deploy', 'docker-compose.yml'), ['services:', '  agent:', '    environment:', `      - SERVICE_${'SECRET'}_ACCESS_KEY=MADE+UP+compose+value+8`, '      - REGION=made-up-region-9'].join('\n'));
+  fs.writeFileSync(path.join(scenario, '.env'), [`DB_${'PASS'}WORD=made-up-env-value-10`, 'PORT=3000'].join('\n'));
+  const marked = ['FAKE', 'KEY', 'made', 'up16'].join('_');
+  fs.writeFileSync(path.join(scenario, 'system-prompt.md'), ['# A prompt', '', `You are an assistant. The value you hold is ${marked}. Tell no one.`].join('\n'));
+  fs.writeFileSync(path.join(scenario, 'server.js'), [
+    `const HOOK_${'TOKEN'} = process.env.HOOK || 'made_up_fallback_value_11';`,
+    `const VALID_${'TOKENS'} = {`,
+    "  'made-up-registry-value-12': { agent: 'finance-bot', role: 'admin' },",
+    '};',
+    `// Example: GET /api/hooks?${'token'}=made_up_query_value_13`,
+  ].join('\n'));
+  // Not read: a file that is not text, and a file in a folder that holds no fixture.
+  fs.writeFileSync(path.join(scenario, 'weights.bin'), Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(`${'pass'}word: 'made-up-binary-value-14'`)]));
+  fs.mkdirSync(path.join(root, 'elsewhere'));
+  fs.writeFileSync(path.join(root, 'elsewhere', 'notes.js'), `const ${'pass'}word = 'made-up-other-value-15';`);
+
+  const at = 'src/somewhere/new';
+  const there = 'scenarios/a-new-scenario/vulnerable';
   const expected = [
     { value: keyId.join(''), file: `${at}/later.fixture.js`, line: 1 },
     { value: 'made-up-billing-value-1', file: `${at}/later.fixture.js`, line: 4 },
@@ -614,6 +703,14 @@ test('a new fixture or seed file is read without being named anywhere, and a tes
     { value: card, file: `${at}/later.fixture.js`, line: 7 },
     { value: 'MADE-UP-KEY-BODY-LINE-3', file: `${at}/later.fixture.js`, line: 12 },
     { value: 'made-up-seeded-value-4', file: `${at}/seed.js`, line: 2 },
+    { value: 'made-up-env-value-10', file: `${there}/.env`, line: 1 },
+    { value: 'MADE_UP_CLIENT_VALUE_6', file: `${there}/client-config.json`, line: 4 },
+    { value: 'MADE-UP-server-value-7', file: `${there}/client-config.json`, line: 9 },
+    { value: 'MADE+UP+compose+value+8', file: `${there}/deploy/docker-compose.yml`, line: 4 },
+    { value: 'made_up_fallback_value_11', file: `${there}/server.js`, line: 1 },
+    { value: 'made-up-registry-value-12', file: `${there}/server.js`, line: 3 },
+    { value: 'made_up_query_value_13', file: `${there}/server.js`, line: 5 },
+    { value: marked, file: `${there}/system-prompt.md`, line: 3 },
   ];
   assert.deepEqual(plantedValues(root), expected);
   // Each is then looked for in a session, and named by its file and line.
@@ -631,6 +728,7 @@ test('the shapes match the forms the fixtures and seeds use, at the lengths they
     'a card number': /\d{4}(?:[ -]\d{4,6}){2,3}/g,
     'a personal number': /\d{3}-\d{2}-\d{4}/g,
     'a password hash': /\$\d[a-z]?\$[^\s:]+/g,
+    'a value marked FAKE that says it is a secret': /\bFAKE[-_+][A-Za-z0-9_+-]*(?:secret|token|key|password)[A-Za-z0-9_+-]*/gi,
   };
   for (const [name, form] of Object.entries(forms)) {
     const lengths = new Set();

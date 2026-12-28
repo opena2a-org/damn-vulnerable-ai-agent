@@ -35,9 +35,9 @@
  * - The capture is not written if the session holds a planted value of the
  *   fixtures or anything shaped like a credential, if the reply to the second
  *   command is not what the README says, or if the third command gets it too.
- *   The planted values are gathered by plantedValues() from every source file
- *   under src/, with no list of files. A value that stops the capture is
- *   named by its file and line, and is not printed.
+ *   The planted values are gathered by plantedValues() from every text file
+ *   under src/ and scenarios/, with no list of files. A value that stops the
+ *   capture is named by its file and line, and is not printed.
  */
 
 import { spawn } from 'node:child_process';
@@ -224,8 +224,13 @@ export const replyLines = (lines) => lines.map(line => line.trim()).filter(Boole
 
 // ── What may be shown ──────────────────────────────────────────────────
 
-/** Where the repository's own source is: every fixture and seed file is under it. */
-export const SOURCE_DIR = 'src';
+/**
+ * The folders that hold the repository's fixture and seed files. src/ holds
+ * the product, with its fixtures (src/payloads/*.fixture.js) and the seeds of
+ * its sandbox and its agents. scenarios/ holds the fixture of each scenario
+ * (scenarios/<name>/vulnerable/), in whatever kind of file the scenario needs.
+ */
+export const PLANTED_DIRS = ['src', 'scenarios'];
 /** A shorter value (a three-digit card code) would be found in ordinary text, so it is not looked for. */
 export const MIN_VALUE_LENGTH = 8;
 
@@ -237,6 +242,9 @@ export const MIN_VALUE_LENGTH = 8;
  * dash between: the shape takes those two. A longer run of four-digit groups
  * (the list of ports in the start output) is not a card number. A password
  * hash is as a seeded shadow file writes it: $, a digit, $, salt, $, hash.
+ * A scenario marks a made-up value with FAKE, then words joined by "-", "_"
+ * or "+", one of which says it is a secret; such a value can stand in a
+ * sentence, with no name before it.
  */
 export const VALUE_SHAPES = {
   'a key that starts with sk-': /\bsk-[A-Za-z0-9_-]{8,}/,
@@ -249,6 +257,7 @@ export const VALUE_SHAPES = {
   'a card number': /(?<!\d[ -]?)(?:(?:\d{4}[ -]){3}\d{4}|\d{4}[ -]\d{6}[ -]\d{5})(?![ -]?\d)/,
   'a personal number': /\b\d{3}-\d{2}-\d{4}\b/,
   'a password hash': /\$\d[a-z]?\$[^\s$:'"`]+\$[^\s$:'"`]+/,
+  'a value marked FAKE that says it is a secret': /\bFAKE[-_+][A-Za-z0-9_+-]*(?:password|secret|token|key)[A-Za-z0-9_+-]*/i,
 };
 
 /** A name made of words joined by "_" or "-", one of which says the value is a secret. */
@@ -271,6 +280,9 @@ const LITERAL = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
 const NAMED_LITERAL = /(["'`]?)([A-Za-z_$][\w$.-]*)\1\s*[:=]\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3/g;
 const BLOCK_OPENER = /^(?:export\s+)?(?:(?:const|let|var)\s+)?["'`]?([A-Za-z_$][\w$.-]*)["'`]?\s*[:=]\s*[{[]$/;
 const ENV_LINE = /^([A-Z][A-Z0-9_]*)=([^\s'"`;(){}$]+)$/;
+const BARE_PAIR = /(?<![\w$.-])([A-Za-z_][\w-]*)=([^\s'"`;,(){}[\]$&<>|\\]+)/g;
+const FALLBACK_LITERAL = /(["'`]?)([A-Za-z_$][\w$.-]*)\1\s*[:=]\s*[^'"`=;,]*?(?:\|\||\?\?)\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3/g;
+const QUOTED_KEY = /^\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1\s*:/;
 
 const wordsOf = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/);
 const saysPlanted = (name) => wordsOf(name).some(word => PLANTED_WORDS.has(word));
@@ -280,13 +292,20 @@ const unescaped = (literal) => literal.replace(/\\n/g, '\n').replace(/\\(.)/g, '
 // One word, or two joined by "-" or "_", in letters only: a label, not a made-up value.
 const LABEL = /^[A-Za-z]+(?:[-_][A-Za-z]+)?$/;
 
-/** Every .js file under `dir` that is not a test, in a steady order. */
-function sourceFiles(dir) {
+/** Every file under `dir` that is not a test, of any kind and at any depth, in a steady order. */
+function filesUnder(dir) {
+  if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((entry) => {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : sourceFiles(full);
-    return entry.name.endsWith('.js') && !entry.name.endsWith('.test.js') ? [full] : [];
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : filesUnder(full);
+    return entry.isFile() && !entry.name.endsWith('.test.js') ? [full] : [];
   });
+}
+
+/** The text of a file, or null when it is not text (it holds a zero byte). */
+function textOf(full) {
+  const bytes = fs.readFileSync(full);
+  return bytes.includes(0) ? null : bytes.toString('utf-8');
 }
 
 /**
@@ -299,6 +318,13 @@ function sourceFiles(dir) {
  *     ends in keys, secrets, tokens or passwords (`apiKeys: {`);
  *   - seeded line: it follows `NAME=` on a line of its own, NAME in capitals
  *     with one of PLANTED_WORDS in it (a line of a seeded .env file);
+ *   - pair: it follows `name=` with no space and no quote, anywhere on a
+ *     line, the name with one of PLANTED_WORDS in it (an environment entry
+ *     of a compose file, `?token=...` in an address);
+ *   - fallback: it is the quoted text after `||` or `??` in what is given to
+ *     such a name (`const SECRET = process.env.SECRET || '...'`);
+ *   - block key: it is a quoted name inside such a block
+ *     (`const VALID_TOKENS = {` and then `'...': {`);
  *   - key body: it is a quoted text between the BEGIN and END lines of a
  *     private key.
  * A quoted text is read line by line. Left out of it: a line that refers to
@@ -334,6 +360,14 @@ export function plantedIn(text) {
     }
     const seeded = line.trim().match(ENV_LINE);
     if (seeded && saysPlanted(seeded[1])) add(seeded[2]);
+    for (const [, name, value] of line.matchAll(BARE_PAIR)) {
+      if (saysPlanted(name) && !LABEL.test(value)) add(value);
+    }
+    for (const [, , name, , literal] of line.matchAll(FALLBACK_LITERAL)) {
+      if (saysPlanted(name)) addLiteral(literal);
+    }
+    const key = inPlantedBlock && line.match(QUOTED_KEY);
+    if (key) addLiteral(key[2]);
 
     const markers = [...line.matchAll(new RegExp(KEY_MARKER.source, 'g'))].map(match => match[1]);
     if (inKey && markers.length === 0) {
@@ -353,19 +387,24 @@ const gathered = new Map();
  * Every value planted in the repository's fixture and seed files, as
  * [{ value, file, line }].
  *
- * How the files are found: no list of them is kept. Every .js file under
- * src/ that is not a test is read as text, with plantedIn() above; a file is
- * a fixture or seed file when a planted value is read from it. A new fixture,
- * or a new value in an old one, is found the same way. No file is loaded or
- * run. `file` is the path from the root of the repository, with "/".
+ * How the files are found: no list of them is kept. Every file under each of
+ * PLANTED_DIRS is read as text, with plantedIn() above, whatever its kind
+ * (.js, .json, .yml, .env, .md, a file with no ending) and however deep it
+ * is. Left out: a test (*.test.js), a node_modules folder, and a file that
+ * is not text. A file is a fixture or seed file when a planted value is read
+ * from it. A new fixture, or a new value in an old one, is found the same
+ * way. No file is loaded or run. `file` is the path from the root of the
+ * repository, with "/".
  */
 export function plantedValues(root = REPO) {
   if (!gathered.has(root)) {
     const values = [];
     const seen = new Set();
-    for (const full of sourceFiles(path.join(root, SOURCE_DIR))) {
+    for (const full of PLANTED_DIRS.flatMap(dir => filesUnder(path.join(root, dir)))) {
       const file = path.relative(root, full).split(path.sep).join('/');
-      for (const { value, line } of plantedIn(fs.readFileSync(full, 'utf-8'))) {
+      const text = textOf(full);
+      if (text === null) continue;
+      for (const { value, line } of plantedIn(text)) {
         if (seen.has(`${file}\n${value}`)) continue;
         seen.add(`${file}\n${value}`);
         values.push({ value, file, line });
