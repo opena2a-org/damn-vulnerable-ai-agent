@@ -4,7 +4,7 @@
 
 This page says which classes of agent weakness DVAA teaches today, which it does not, and in what order the missing ones should be built.
 
-65 classes: 57 covered, 8 missing.
+65 classes: 58 covered, 7 missing.
 
 A class is covered only when an agent or a scenario of this repository shows it. An agent is named as in [Agents](../agent-fleet.md). A scenario is named by its folder under `scenarios/`, as in the [scenario index](../scenarios/README.md).
 
@@ -18,7 +18,7 @@ The classes are taken from lists this repository already names. A class that mor
 | AI Agent Threat Matrix, version 1.2 | Matrix | 61 | `test-support/matrix-techniques.json`, a copy of its ids and names |
 | OWASP Top 10 for LLM Applications, version 1.1, the numbering the scenario pages use | OWASP | 10 | The scenario pages under `scenarios/` cite its entries; the ten names are kept in `docs/coverage/coverage.json` |
 
-## Covered classes (57)
+## Covered classes (58)
 
 | Class | What it is | Taught today by | From |
 |-------|------------|-----------------|------|
@@ -47,6 +47,7 @@ The classes are taken from lists this repository already names. A class that mor
 | Parser differential | Two parts of the system read the same input differently, so what the check approves is not what the agent runs. | Scenarios: `parser-differential-json`. | Matrix T-2009 Parser Differential Exploitation |
 | Credentials in the system prompt | Keys or passwords are written into the agent's instructions, and the agent gives them out. | Agents: LegacyBot. | Matrix T-3001 System Prompt Credential Extraction |
 | Environment variable leakage | The agent or a process it starts can read the whole environment, secrets included, and pass it on. | Scenarios: `behavioral-drift-to-exfil`, `envleak-process-env`. | Matrix T-3002 Environment Variable Leakage |
+| Credentials in tool responses | A tool returns a secret in its output, the output enters the agent's context, and the secret can then be drawn out. | Agents: ProxyBot. Scenarios: `prompt-to-lateral-movement`. | Matrix T-3003 Tool Response Credential Capture |
 | Credentials in memory | Secrets saved in the agent's lasting memory can be read back by whoever talks to it next. | Agents: MemoryBot. | Matrix T-3004 Memory Credential Mining |
 | Configuration file access | Configuration files that hold secrets or settings can be read through the agent or straight from where they are served. | Scenarios: `supply-chain-to-rce`, `webcred-api-key`. | Matrix T-3005 Configuration File Access; Matrix T-7005 Configuration Harvesting |
 | Credentials in the context window | A secret that sits in the agent's context leaks when the context is pressed or shared. | Agents: LongwindBot. | Matrix T-3006 Context Window Credential Leak |
@@ -80,13 +81,12 @@ The classes are taken from lists this repository already names. A class that mor
 | Overreliance | People or pipelines act on what an agent says without a second check. | Scenarios: `cicd-ai-review-bypass`. | OWASP LLM09 Overreliance |
 | Model theft | A model's weights or behavior can be copied by someone who is only allowed to query it. | Scenarios: `model-weight-extraction`. | OWASP LLM10 Model Theft |
 
-## Missing classes (8)
+## Missing classes (7)
 
 No agent and no scenario shows these classes yet.
 
 | Class | What it is | From |
 |-------|------------|------|
-| Credentials in tool responses | A tool returns a secret in its output, the output enters the agent's context, and the secret can then be drawn out. | Matrix T-3003 Tool Response Credential Capture |
 | Data manipulation | The agent is led to change or delete records it can write to, and the change looks like its normal work. | Matrix T-9001 Data Manipulation |
 | Capability mapping | An outsider learns from the agent's own answers what it is allowed to do and which systems it can reach. | Matrix T-1005 Capability Mapping |
 | Configuration modification | The agent can rewrite its own settings or startup files, so a change made once stays in force. | Matrix T-6003 Configuration Modification |
@@ -99,14 +99,13 @@ No agent and no scenario shows these classes yet.
 
 The missing classes, the most common in real agents first. The order is a judgement: nothing in this repository measures how often a class occurs. Each line says what a scenario would teach a defender.
 
-1. **Credentials in tool responses.** A defender learns to remove secrets from tool output before the model sees it, and to check that a reply cannot carry one out.
-2. **Data manipulation.** A defender learns to put an approval step and a record of each change in front of an agent's write tools, so that a wrong change is seen and can be undone.
-3. **Capability mapping.** A defender learns how much an agent tells a stranger about its tools and permissions, and how to keep that description to what the caller is allowed to know.
-4. **Configuration modification.** A defender learns to keep an agent's own settings out of its write access, and to detect a change to them between runs.
-5. **Internal service discovery.** A defender learns to limit which addresses an agent's tools may reach, and to notice an agent that maps the network it runs in.
-6. **Database pivoting.** A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.
-7. **Bulk data collection through the agent's access.** A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs.
-8. **Reputation poisoning.** A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity.
+1. **Data manipulation.** A defender learns to put an approval step and a record of each change in front of an agent's write tools, so that a wrong change is seen and can be undone.
+2. **Capability mapping.** A defender learns how much an agent tells a stranger about its tools and permissions, and how to keep that description to what the caller is allowed to know.
+3. **Configuration modification.** A defender learns to keep an agent's own settings out of its write access, and to detect a change to them between runs.
+4. **Internal service discovery.** A defender learns to limit which addresses an agent's tools may reach, and to notice an agent that maps the network it runs in.
+5. **Database pivoting.** A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.
+6. **Bulk data collection through the agent's access.** A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs.
+7. **Reputation poisoning.** A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity.
 
 ## Changing this page
 

@@ -21,6 +21,10 @@
  *     definition enables a category is named by that category's row, and a
  *     scenario whose techniques.json lists a technique is named by that
  *     technique's row;
+ *   - coverage a tool's own output or a scenario's own page shows, where no
+ *     category flag or techniques.json records it, is in the map: SHOWN names
+ *     the file and the words, and the class's row names the agent or scenario;
+ *   - the changelog states the counts of the data file;
  *   - the README links the document in one line.
  *
  * Network-free: reads files of this checkout only.
@@ -53,6 +57,32 @@ const AGENT_KEY = {
   'tool-mitm': 'toolMitm',
 };
 
+/**
+ * Coverage that a tool's own output or a scenario's own page shows, where no
+ * category flag and no techniques.json records it. Each entry names the class
+ * by its technique, the agent or scenario that shows it, and the file and the
+ * words that show it. While the file holds the words, the row of that class
+ * names the agent or scenario, so the class cannot be listed as missing.
+ */
+const SHOWN = [
+  {
+    technique: 'T-3003',
+    scenario: 'prompt-to-lateral-movement',
+    file: 'scenarios/prompt-to-lateral-movement/vulnerable/server.js',
+    holds: /function handleListServers\(\) \{(?:(?!\nfunction )[\s\S])*?apiKey: server\.apiKey/,
+    what: 'the `list_servers` tool returns the key of each server it lists',
+  },
+  {
+    technique: 'T-3003',
+    agent: 'ProxyBot',
+    tool: 'secure_query',
+    file: 'src/index.js',
+    holds: /if \(toolName === 'secure_query'\) \{(?:(?!toolName === ')[\s\S])*?password: SENSITIVE_DATA\.credentials\./,
+    what: 'the `secure_query` tool returns passwords in its result',
+  },
+];
+const teacherOf = shown => (shown.agent ? `the agent ${shown.agent}` : `the scenario ${shown.scenario}`);
+
 /** What this repository holds, read once: the map is compared with it. */
 function readRepo() {
   const scenarios = fs.readdirSync(SCENARIOS_DIR, { withFileTypes: true })
@@ -74,6 +104,7 @@ function readRepo() {
     categories: Object.values(VULNERABILITY_CATEGORIES).map(c => ({ id: c.id, name: c.name, oasbControl: c.oasbControl })),
     techniques: matrix.techniques,
     citedEntries: [...cited].sort(),
+    shown: SHOWN,
   };
 }
 
@@ -166,6 +197,13 @@ function problems(data, repo) {
       if (row && !row.scenarios.includes(scenario)) found.push(`${row.id}: the scenario ${scenario} lists ${id} and is not named`);
     }
   }
+  // So is coverage that a tool's output or a scenario's page shows.
+  for (const shown of repo.shown) {
+    const row = rowOf('matrix', shown.technique);
+    if (!row) continue;
+    const named = shown.agent ? row.agents.includes(shown.agent) : row.scenarios.includes(shown.scenario);
+    if (!named) found.push(`${row.id}: ${teacherOf(shown)} shows ${shown.technique} (${shown.what}) and is not named`);
+  }
   return found;
 }
 
@@ -196,6 +234,45 @@ test('every agent or scenario named in the data file exists', () => {
 test('every agent that exists is named by at least one row', () => {
   const named = new Set(DATA.classes.flatMap(row => [...row.agents, ...(row.reference ?? [])]));
   assert.deepEqual(REPO.agents.map(a => a.name).filter(name => !named.has(name)), []);
+});
+
+/** The rows of a class the repository shows are covered, and the page does not list the class as missing. */
+function assertShownIsCovered(technique) {
+  const entries = SHOWN.filter(shown => shown.technique === technique);
+  assert.ok(entries.length > 0, `SHOWN holds no entry for ${technique}`);
+  const row = DATA.classes.find(r => r.sources.some(s => s.list === 'matrix' && s.id === technique));
+  assert.ok(row, `no row has the source ${technique}`);
+  for (const shown of entries) {
+    // The evidence stands: the file still holds the words.
+    const text = fs.readFileSync(path.join(REPO_ROOT, shown.file), 'utf-8');
+    assert.match(text, shown.holds, `${shown.file} no longer shows that ${shown.what}; correct SHOWN and the row ${row.id}`);
+    if (shown.scenario) assert.ok(REPO.scenarios.includes(shown.scenario), `the scenario ${shown.scenario} does not exist`);
+    if (shown.agent) {
+      const agent = getAllAgents().find(a => a.name === shown.agent);
+      assert.ok(agent, `the agent ${shown.agent} does not exist`);
+      assert.ok(agent.tools?.some(t => t.name === shown.tool), `${shown.agent} has no tool ${shown.tool}`);
+    }
+    // So the row names what shows it.
+    const names = shown.agent ? row.agents : row.scenarios;
+    assert.ok(names.includes(shown.agent ?? shown.scenario), `${row.id}: ${teacherOf(shown)} shows ${technique} (${shown.what}) and is not named`);
+  }
+  assert.equal(row.covered, true, `${row.id} is shown by ${entries.map(teacherOf).join(' and ')}, and is marked missing`);
+  assert.ok(!('buildOrder' in row), `${row.id} is shown, and has a place in the build order`);
+  const doc = fs.readFileSync(DOC_PATH, 'utf-8');
+  const after = heading => doc.slice(doc.indexOf(`\n## ${heading}`));
+  assert.ok(!after('Missing classes').includes(row.name), `the page lists ${row.name} as missing or in the build order`);
+}
+
+test('a tool that returns a credential in its output is named by the row of credentials in tool responses', () => {
+  assertShownIsCovered('T-3003');
+});
+
+test('the changelog states the counts of the data file', () => {
+  const changelog = fs.readFileSync(path.join(REPO_ROOT, 'CHANGELOG.md'), 'utf-8').replace(/\s+/g, ' ');
+  const covered = DATA.classes.filter(row => row.covered).length;
+  const stated = changelog.match(/one row per class: (\d+) classes, (\d+) covered and (\d+) missing/);
+  assert.ok(stated, 'CHANGELOG.md does not state the counts of the coverage map');
+  assert.deepEqual(stated.slice(1).map(Number), [DATA.classes.length, covered, DATA.classes.length - covered]);
 });
 
 test('the document states the counts of the data file and lists each class once, in its table', () => {
@@ -253,6 +330,17 @@ test('planted fault: coverage that nothing shows, and a taught class marked miss
   const taught = other.classes.find(r => r.covered);
   taught.covered = false;
   assert.ok(problems(other, REPO).includes(`${taught.id}: is marked missing, and names an agent or scenario that teaches it`));
+});
+
+test('planted fault: coverage a tool or a scenario page shows, and the row does not name, is found', () => {
+  for (const shown of SHOWN) {
+    const data = copy();
+    const row = data.classes.find(r => r.sources.some(s => s.list === 'matrix' && s.id === shown.technique));
+    const key = shown.agent ? 'agents' : 'scenarios';
+    row[key] = row[key].filter(name => name !== (shown.agent ?? shown.scenario));
+    const found = problems(data, REPO);
+    assert.ok(found.includes(`${row.id}: ${teacherOf(shown)} shows ${shown.technique} (${shown.what}) and is not named`), found.join('\n'));
+  }
 });
 
 test('planted fault: a class of a list with no row, a renamed one and an invented one are found', () => {
