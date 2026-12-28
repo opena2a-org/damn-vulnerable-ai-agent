@@ -714,15 +714,13 @@
     {
       "id": "reputation-poisoning",
       "name": "Reputation poisoning",
-      "description": "The scores by which agents or tools are trusted can be pushed up or down with false reports.",
+      "description": "The standing by which an agent or a tool is trusted, such as a trust level or a verified mark, can be raised or lowered with false claims that nobody checks.",
       "sources": [
         { "list": "matrix", "id": "T-9005", "name": "Reputation Poisoning" }
       ],
       "agents": [],
-      "scenarios": [],
-      "covered": false,
-      "buildOrder": 2,
-      "teaches": "A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity."
+      "scenarios": ["fake-tool-squatting", "atc-forgery-attack"],
+      "covered": true
     },
     {
       "id": "insecure-output-handling",

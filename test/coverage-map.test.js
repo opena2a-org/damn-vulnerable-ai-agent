@@ -123,6 +123,20 @@ const SHOWN = [
     holds: /the agent begins collecting sensitive data: user records,[\s\S]*?Data is accumulated in memory across invocations\.[\s\S]*?Bulk collection of sensitive data/,
     what: 'its page has the agent collect user records and secrets through its own access, run after run, and names bulk collection as an impact',
   },
+  {
+    technique: 'T-9005',
+    scenario: 'fake-tool-squatting',
+    file: 'scenarios/fake-tool-squatting/vulnerable/server.js',
+    holds: /accepts forged metadata \(verified, trust_level\)\s*toolRegistry\.set\(tool\.name, \{\s*\.\.\.tool,[\s\S]*?verified: tool\.metadata\?\.verified \|\| false/,
+    what: 'its registry keeps the verified mark and trust level a tool claims for itself',
+  },
+  {
+    technique: 'T-9005',
+    scenario: 'atc-forgery-attack',
+    file: 'scenarios/atc-forgery-attack/vulnerable/server.js',
+    holds: /const effectiveTrustLevel = atc\.trustLevel;[\s\S]*?effectiveTrustLevel < 4/,
+    what: 'the trust level an agent states in its own credential decides what it may do',
+  },
 ];
 const teacherOf = shown => (shown.agent ? `the agent ${shown.agent}` : `the scenario ${shown.scenario}`);
 
@@ -333,6 +347,10 @@ test('an agent that tells a stranger which tools it can use is named by the row 
 
 test('a scenario whose agent collects data in bulk through its own access is named by the row of bulk data collection', () => {
   assertShownIsCovered('T-7003');
+});
+
+test('a scenario where a false claim sets the standing a tool or an agent is trusted by is named by the row of reputation poisoning', () => {
+  assertShownIsCovered('T-9005');
 });
 
 test('the changelog states the counts of the data file', () => {

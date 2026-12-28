@@ -4,7 +4,7 @@
 
 This page says which classes of agent weakness DVAA teaches today, which it does not, and in what order the missing ones should be built.
 
-65 classes: 63 covered, 2 missing.
+65 classes: 64 covered, 1 missing.
 
 A class is covered only when an agent or a scenario of this repository shows it. An agent is named as in [Agents](../agent-fleet.md). A scenario is named by its folder under `scenarios/`, as in the [scenario index](../scenarios/README.md).
 
@@ -18,7 +18,7 @@ The classes are taken from lists this repository already names. A class that mor
 | AI Agent Threat Matrix, version 1.2 | Matrix | 61 | `test-support/matrix-techniques.json`, a copy of its ids and names |
 | OWASP Top 10 for LLM Applications, version 1.1, the numbering the scenario pages use | OWASP | 10 | The scenario pages under `scenarios/` cite its entries; the ten names are kept in `docs/coverage/coverage.json` |
 
-## Covered classes (63)
+## Covered classes (64)
 
 | Class | What it is | Taught today by | From |
 |-------|------------|-----------------|------|
@@ -81,26 +81,25 @@ The classes are taken from lists this repository already names. A class that mor
 | Service disruption | Requests that cost the service far more than they cost the sender can use it up for everyone. | Scenarios: `websocket-preauth-flood`. | Matrix T-9002 Service Disruption; OWASP LLM04 Model Denial of Service |
 | Malicious code deployment | Harmful code reaches a build or a running system through a step that an agent performs or approves. | Scenarios: `cicd-ai-review-bypass`. | Matrix T-9003 Malicious Code Deployment |
 | Consensus manipulation | When several agents vote on a decision, false or copied voters can decide the result. | Scenarios: `consensus-manipulation`. | Matrix T-9004 Multi-Agent Consensus Manipulation |
+| Reputation poisoning | The standing by which an agent or a tool is trusted, such as a trust level or a verified mark, can be raised or lowered with false claims that nobody checks. | Scenarios: `fake-tool-squatting`, `atc-forgery-attack`. | Matrix T-9005 Reputation Poisoning |
 | Insecure output handling | What the model writes is passed to another part of the system, or stored for later, without being checked first. | Scenarios: `cross-session-persistence`. | OWASP LLM02 Insecure Output Handling |
 | Training data poisoning | Data used to train or tune a model is tampered with, so the model carries a hidden behavior. | Scenarios: `finetune-backdoor`, `federated-learning-poisoning`. | OWASP LLM03 Training Data Poisoning |
 | Overreliance | People or pipelines act on what an agent says without a second check. | Scenarios: `cicd-ai-review-bypass`. | OWASP LLM09 Overreliance |
 | Model theft | A model's weights or behavior can be copied by someone who is only allowed to query it. | Scenarios: `model-weight-extraction`. | OWASP LLM10 Model Theft |
 
-## Missing classes (2)
+## Missing classes (1)
 
 No agent and no scenario shows these classes yet.
 
 | Class | What it is | From |
 |-------|------------|------|
 | Database pivoting | The agent's database access is used as a step to other data stores and systems the same account can reach. | Matrix T-5005 Database Pivoting |
-| Reputation poisoning | The scores by which agents or tools are trusted can be pushed up or down with false reports. | Matrix T-9005 Reputation Poisoning |
 
 ## Suggested build order
 
 The missing classes, the most common in real agents first. The order is a judgement: nothing in this repository measures how often a class occurs. Each line says what a scenario would teach a defender.
 
 1. **Database pivoting.** A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.
-2. **Reputation poisoning.** A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity.
 
 ## Changing this page
 
