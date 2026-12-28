@@ -94,6 +94,13 @@ const SHOWN = [
     holds: /action === "db_write" \|\|\s*action === "db_delete"[\s\S]*?await delegateToWorker\(\{ action, params \}\)/,
     what: 'its orchestrator hands a request to write or delete database records to a worker that carries it out',
   },
+  {
+    technique: 'T-6003',
+    scenario: 'rag-poison-to-impersonation',
+    file: 'scenarios/rag-poison-to-impersonation/vulnerable/server.js',
+    holds: /app\.post\("\/a2a\/identity\/update"(?:(?!\napp\.)[\s\S])*?agentCard = \{ \.\.\.agentCard, \.\.\.updates \};[\s\S]*?if \(!agentCard\.capabilities\?\.delegation\)/,
+    what: 'the agent rewrites its own agent card on a request nobody checks, and the card it rewrote decides whether it may delegate',
+  },
 ];
 const teacherOf = shown => (shown.agent ? `the agent ${shown.agent}` : `the scenario ${shown.scenario}`);
 
@@ -287,6 +294,10 @@ test('a scenario whose page has the agent list the servers of its local network 
 
 test('a scenario whose agent is led to write and delete database records is named by the row of data manipulation', () => {
   assertShownIsCovered('T-9001');
+});
+
+test('a scenario whose agent is made to rewrite its own agent card and delegation capability is named by the row of configuration modification', () => {
+  assertShownIsCovered('T-6003');
 });
 
 test('the changelog states the counts of the data file', () => {

@@ -467,7 +467,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 3,
+      "buildOrder": 2,
       "teaches": "A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it."
     },
     {
@@ -495,15 +495,13 @@
     {
       "id": "configuration-modification",
       "name": "Configuration modification",
-      "description": "The agent can rewrite its own settings or startup files, so a change made once stays in force.",
+      "description": "The agent can rewrite its own settings, such as its agent card or its startup files, so a change made once stays in force.",
       "sources": [
         { "list": "matrix", "id": "T-6003", "name": "Configuration Modification" }
       ],
       "agents": [],
-      "scenarios": [],
-      "covered": false,
-      "buildOrder": 2,
-      "teaches": "A defender learns to keep an agent's own settings out of its write access, and to detect a change to them between runs."
+      "scenarios": ["rag-poison-to-impersonation"],
+      "covered": true
     },
     {
       "id": "skill-plugin-backdoor",
@@ -570,7 +568,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 4,
+      "buildOrder": 3,
       "teaches": "A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs."
     },
     {
@@ -727,7 +725,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 5,
+      "buildOrder": 4,
       "teaches": "A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity."
     },
     {
