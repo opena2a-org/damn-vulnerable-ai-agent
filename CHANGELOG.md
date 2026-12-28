@@ -4,6 +4,19 @@
 
 The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
 
+### Fixed: the stated number of scenarios is the number in the scenarios folder
+
+The README's scenarios line and `docs/infrastructure-scenarios.md` said 86
+scenarios, and `scenarios/` holds 87. Both now say 87, and the page says that
+52 scenarios have no expected checks yet, not 51.
+
+- One scenario is one directory in `scenarios/`, apart from
+  `scenarios/examples`.
+- Tests: `test/stated-scenario-counts.test.js` (NEW) counts the folder and
+  fails when the README, `docs/infrastructure-scenarios.md`, `docs/cli.md` or
+  `docs/testing/release-smoke.md` states another number. It also holds the
+  page's table of multi-step attack chains to the scenarios of that category.
+
 ### Added: a scenario for database pivoting, with its defended form beside it
 
 `scenarios/database-pivoting/` teaches how an agent's database access becomes
@@ -36,10 +49,7 @@ has one tool, `run_query`, and its task is to read an order.
   generator is unchanged.
 - `docs/scenarios/README.md`, `docs/cli.md` and
   `docs/testing/release-smoke.md` say 87 scenarios.
-  `docs/infrastructure-scenarios.md` names the defended form in one line. Its
-  count and the README's scenarios line still say 86: the website reads the
-  README's line, and `test/readme-lines-read-by-the-website.test.js` holds
-  the two numbers together.
+  `docs/infrastructure-scenarios.md` names the defended form in one line.
 
 No existing agent or scenario changed, and no dashboard file changed.
 

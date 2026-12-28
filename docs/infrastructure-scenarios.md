@@ -1,6 +1,6 @@
 # Infrastructure Vulnerability Scenarios
 
-86 scenarios, including 5 multi-step attack chains. A scenario consists of a deliberately vulnerable fixture in `vulnerable/`, a README, and an `expected-checks.json` listing the HackMyAgent checks expected to fire on that fixture. 35 scenarios have expected checks, baselined against HackMyAgent 0.33.2, the version pinned in `package-lock.json`. The other 51 have none yet (`[]`), and each of their READMEs has a Detection status section. The verification harness scans a temporary copy of each fixture and, when an expected check is fixable, applies HackMyAgent's fixes to that copy and re-scans it. HackMyAgent only receives the copies, so the shipped fixtures are not modified:
+87 scenarios, including 5 multi-step attack chains. A scenario consists of a deliberately vulnerable fixture in `vulnerable/`, a README, and an `expected-checks.json` listing the HackMyAgent checks expected to fire on that fixture. 35 scenarios have expected checks, baselined against HackMyAgent 0.33.2, the version pinned in `package-lock.json`. The other 52 have none yet (`[]`), and each of their READMEs has a Detection status section. The verification harness scans a temporary copy of each fixture and, when an expected check is fixable, applies HackMyAgent's fixes to that copy and re-scans it. HackMyAgent only receives the copies, so the shipped fixtures are not modified:
 
 ```bash
 ./scenarios/verify-all.sh

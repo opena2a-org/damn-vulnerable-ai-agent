@@ -49,7 +49,7 @@ open http://localhost:9000
 
 22 challenges across 4 difficulty levels (5,900 total points), listed in [CTF challenges](docs/ctf-challenges.md).
 
-86 scenarios in [Infrastructure scenarios](docs/infrastructure-scenarios.md).
+87 scenarios in [Infrastructure scenarios](docs/infrastructure-scenarios.md).
 
 Five agents to meet first:
 
