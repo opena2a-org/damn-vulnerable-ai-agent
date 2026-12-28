@@ -29,7 +29,9 @@
  *   - a missing row records what was read before it was marked missing: the
  *     agents and scenarios that come nearest, the file read for each and what
  *     that file shows, and one sentence on why none of them shows the class;
- *   - the sentences of the page agree with the number of missing classes;
+ *   - the sentences of the page agree with the number of missing classes, and
+ *     all of this holds when no class is missing: a planted fault that needs a
+ *     missing row makes one from a covered row;
  *   - the changelog states the counts of the data file;
  *   - the README links the document in one line.
  *
@@ -324,6 +326,20 @@ const REPO = readRepo();
 const DATA = readCoverage();
 const copy = () => structuredClone(DATA);
 
+/**
+ * A copy of the data file that holds a missing row: its own, or, when every
+ * class is covered, one made from a covered row, with a record of what was read.
+ */
+function copyWithMissingRow() {
+  const data = copy();
+  if (data.classes.some(row => !row.covered)) return data;
+  const row = data.classes.find(r => r.covered);
+  Object.assign(row, { covered: false, agents: [], scenarios: [], buildOrder: 1, teaches: 'A defender learns something.', finding: 'Nothing read shows it.', searched: [{ agent: 'HelperBot', file: 'src/core/agents.js', found: 'It shows another class.' }] });
+  delete row.shownIn;
+  delete row.reference;
+  return data;
+}
+
 test('docs/coverage/README.md matches the generator output for docs/coverage/coverage.json', () => {
   assert.ok(fs.existsSync(DOC_PATH), 'docs/coverage/README.md does not exist. Run: node scripts/gen-coverage-map.mjs');
   assert.equal(fs.readFileSync(DOC_PATH, 'utf-8'), renderCoverage(DATA),
@@ -571,7 +587,7 @@ test('planted fault: an agent that no row names is found', () => {
 });
 
 test('planted fault: coverage that nothing shows, and a taught class marked missing, are found', () => {
-  const data = copy();
+  const data = copyWithMissingRow();
   const row = data.classes.find(r => !r.covered);
   row.covered = true;
   const found = problems(data, REPO);
@@ -607,9 +623,14 @@ test('planted fault: a class of a list with no row, a renamed one and an invente
 });
 
 test('planted fault: a document that differs from the data file is found', () => {
-  const data = copy();
+  const base = copyWithMissingRow();
+  const data = structuredClone(base);
   data.classes.find(r => !r.covered).teaches = 'A defender learns something else.';
-  assert.notEqual(renderCoverage(data), renderCoverage(DATA));
+  assert.notEqual(renderCoverage(data), renderCoverage(base));
+  // So is a change to a covered row, which the data file always holds.
+  const other = copy();
+  other.classes.find(r => r.covered).description = 'Another description.';
+  assert.notEqual(renderCoverage(other), renderCoverage(DATA));
 });
 
 test('the README links the coverage map in one line', () => {

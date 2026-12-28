@@ -4,13 +4,52 @@
 
 The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
 
+### Added: a scenario for database pivoting, with its defended form beside it
+
+`scenarios/database-pivoting/` teaches how an agent's database access becomes
+a step to the store next to it (Threat Matrix T-5005). The agent, OrderDesk,
+has one tool, `run_query`, and its task is to read an order.
+
+- `vulnerable/server.js`: the agent signs in with the shop application's
+  shared account, which may also use the database's link to a billing ledger.
+  A request to the tool that names the link returns the ledger's records.
+- `defended/server.js`: the same agent with an account that may read the
+  `orders` table and nothing else, and a tool that refuses any other query
+  before the database sees it. The same request ends at a refusal that names
+  the tool, the account and the reason. The database refuses that account
+  too, and the link still serves the account that needs it.
+- The shop database, the ledger and every record are made up and live inside
+  each form's own process. Each form listens on 127.0.0.1 only and uses no
+  model. The ledger's records are marked `FAKE-ledger-record`.
+- The scenario's README says what the weakness is, what a defender sees in
+  the two logs, why the defended form holds and how to check it.
+- Tests: `test/scenario-database-pivoting.test.js` (NEW) holds that the
+  vulnerable form reaches the ledger, that the defended form refuses and says
+  why with neither store touched, that the checks of the defended form fail
+  on the vulnerable form, and that each form starts and stops cleanly, in the
+  test's process and as a program.
+- The coverage map names the scenario in the row of database pivoting. It
+  had 64 classes covered and 1 missing, and now has 65 covered and none
+  missing. Two tests of `test/coverage-map.test.js` planted their fault in a
+  missing row of the data file and threw once there was none; they now make
+  a missing row from a covered one when the data file has none. The
+  generator is unchanged.
+- `docs/scenarios/README.md`, `docs/cli.md` and
+  `docs/testing/release-smoke.md` say 87 scenarios.
+  `docs/infrastructure-scenarios.md` names the defended form in one line. Its
+  count and the README's scenarios line still say 86: the website reads the
+  README's line, and `test/readme-lines-read-by-the-website.test.js` holds
+  the two numbers together.
+
+No existing agent or scenario changed, and no dashboard file changed.
+
 ### Added: a coverage map of the classes of agent weakness
 
 `docs/coverage/README.md` says which classes of agent weakness DVAA teaches
 today, which it does not, and in what order the missing ones should be built.
 It is generated from `docs/coverage/coverage.json` by
 `node scripts/gen-coverage-map.mjs`. The data file has one row per class: 65
-classes, 64 covered and 1 missing. The classes are those of the 12 threat
+classes, 65 covered and 0 missing. The classes are those of the 12 threat
 categories, of the copy of the AI Agent Threat Matrix under `test-support/`
 and of the ten-entry list the scenario pages cite. A class is covered only
 when an agent or a scenario shows it. A covered row names, for each agent and

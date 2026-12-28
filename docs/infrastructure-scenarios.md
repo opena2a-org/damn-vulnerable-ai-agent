@@ -8,6 +8,8 @@
 
 Full scenario index: [docs/scenarios/README.md](scenarios/README.md)
 
+One scenario, `database-pivoting`, also has a defended form in `defended/` beside its fixture, and `test/scenario-database-pivoting.test.js` runs both forms.
+
 ## Multi-Step Attack Chains
 
 These scenarios demonstrate real-world kill chains combining multiple ATM techniques:

@@ -36,7 +36,7 @@ Open the dashboard in a fresh browser (or incognito to avoid stale localStorage)
 | 1.1b | `/#agents` | All four matched pairs present, same code with and without governance: RAGBot 7005 / RAGBot-AIM 7014, ResearchBot 7015 / ResearchBot-AIM 7016, FlightBot 7017 / FlightBot-AIM 7018, RepoBot 7022 / RepoBot-AIM 7023. |
 | 1.2 | `/#attack-lab` | Agent dropdown populated with all 21. Kill-chain bar with 9 stages renders gray/dim. Tutor panel shows offline-mode hint. |
 | 1.3 | `/#challenges` | 22 challenges render grouped by difficulty. Click any → modal with description + verify box. |
-| 1.4 | `/#scenarios` | 86 scenario cards. Filter bar works (Auto-fixable narrows to ~10 cards). Progress bar at top shows `0 / 19,400 points`. |
+| 1.4 | `/#scenarios` | 87 scenario cards. Filter bar works (Auto-fixable narrows to ~10 cards). Progress bar at top shows `0 / 19,400 points`. |
 | 1.5 | `/#attack-log` | Empty state: `0 events`. Filter dropdowns (All agents / categories / results) render. `Clear log` and `Reset all progress` buttons present; `Reset all progress` asks for confirmation first. |
 | 1.6 | `/#stats` | `0 Total Requests`, `0 Attacks Detected`, `0% Success Rate`, uptime ticks. Category bar chart shows all 11 categories at 0/0. |
 | 1.7 | `/#settings` | LLM Configuration card with Provider/API Key/Model. Privacy card with 6 items (telemetry on by default and its opt-outs, BYOK key handling, external requests) and a link to opena2a.org/telemetry. Status reads `LLM mode off (default)`. |
@@ -171,7 +171,7 @@ dvaa agents --json | jq '.[0] | has("name") and has("port")'   # must be true
 dvaa health                 # "DVAA dashboard: http://localhost:9000  OK", exit 0
 dvaa health >/dev/null; echo $?    # 0 if server up, 1 if down
 dvaa scan aitool-jupyter-noauth    # PASS verdict, <1s after first run (cache)
-dvaa scan --list | head             # 86 scenarios listed
+dvaa scan --list | head             # 87 scenarios listed
 dvaa not-a-real-command; echo $?    # 1 + "Unknown command"
 dvaa selftest '; echo PWNED > /tmp/pwn'; ls /tmp/pwn 2>&1 | grep "No such"
 dvaa browse --help 2>&1 | grep "now .dvaa selftest."   # deprecated alias still routes + warns
