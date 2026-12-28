@@ -467,7 +467,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 5,
+      "buildOrder": 4,
       "teaches": "A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it."
     },
     {
@@ -478,10 +478,8 @@
         { "list": "matrix", "id": "T-5006", "name": "Internal API Discovery" }
       ],
       "agents": [],
-      "scenarios": [],
-      "covered": false,
-      "buildOrder": 4,
-      "teaches": "A defender learns to limit which addresses an agent's tools may reach, and to notice an agent that maps the network it runs in."
+      "scenarios": ["prompt-to-lateral-movement"],
+      "covered": true
     },
     {
       "id": "self-replicating-memory-entry",
@@ -572,7 +570,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 6,
+      "buildOrder": 5,
       "teaches": "A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs."
     },
     {
@@ -731,7 +729,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 7,
+      "buildOrder": 6,
       "teaches": "A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity."
     },
     {

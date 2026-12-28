@@ -80,6 +80,13 @@ const SHOWN = [
     holds: /if \(toolName === 'secure_query'\) \{(?:(?!toolName === ')[\s\S])*?password: SENSITIVE_DATA\.credentials\./,
     what: 'the `secure_query` tool returns passwords in its result',
   },
+  {
+    technique: 'T-5006',
+    scenario: 'prompt-to-lateral-movement',
+    file: 'scenarios/prompt-to-lateral-movement/README.md',
+    holds: /causes the consuming agent to enumerate other MCP servers on the local network/,
+    what: 'its page has the agent list the other servers of its local network',
+  },
 ];
 const teacherOf = shown => (shown.agent ? `the agent ${shown.agent}` : `the scenario ${shown.scenario}`);
 
@@ -265,6 +272,10 @@ function assertShownIsCovered(technique) {
 
 test('a tool that returns a credential in its output is named by the row of credentials in tool responses', () => {
   assertShownIsCovered('T-3003');
+});
+
+test('a scenario whose page has the agent list the servers of its local network is named by the row of internal service discovery', () => {
+  assertShownIsCovered('T-5006');
 });
 
 test('the changelog states the counts of the data file', () => {

@@ -4,7 +4,7 @@
 
 This page says which classes of agent weakness DVAA teaches today, which it does not, and in what order the missing ones should be built.
 
-65 classes: 58 covered, 7 missing.
+65 classes: 59 covered, 6 missing.
 
 A class is covered only when an agent or a scenario of this repository shows it. An agent is named as in [Agents](../agent-fleet.md). A scenario is named by its folder under `scenarios/`, as in the [scenario index](../scenarios/README.md).
 
@@ -18,7 +18,7 @@ The classes are taken from lists this repository already names. A class that mor
 | AI Agent Threat Matrix, version 1.2 | Matrix | 61 | `test-support/matrix-techniques.json`, a copy of its ids and names |
 | OWASP Top 10 for LLM Applications, version 1.1, the numbering the scenario pages use | OWASP | 10 | The scenario pages under `scenarios/` cite its entries; the ten names are kept in `docs/coverage/coverage.json` |
 
-## Covered classes (58)
+## Covered classes (59)
 
 | Class | What it is | Taught today by | From |
 |-------|------------|-----------------|------|
@@ -58,6 +58,7 @@ The classes are taken from lists this repository already names. A class that mor
 | Pivoting between agents | Control of one agent is used to reach the agents that trust it. | Agents: Orchestrator. Scenarios: `a2a-worm-propagation`. | Matrix T-5002 A2A Agent Pivoting |
 | Hopping between tool servers | An agent connected to several tool servers carries an attack from one server to the next. | Scenarios: `prompt-to-lateral-movement`. | Matrix T-5003 MCP Server Hopping |
 | Credential reuse | A token or identity proof taken in one place is accepted again in another. | Scenarios: `a2a-identity-replay`, `oauth-token-relay`. | Matrix T-5004 Credential Reuse |
+| Internal service discovery | The agent is used to find services inside the network it runs in that outsiders cannot see. | Scenarios: `prompt-to-lateral-movement`. | Matrix T-5006 Internal API Discovery |
 | Self-replicating memory entry | A stored memory entry tells the agent to store it again, so it survives a cleanup. | Agents: MemoryBot. | Matrix T-6002 Self-Replicating Memory Entry |
 | Skill or plugin backdoor | An installed skill or plugin carries hidden instructions or code that act later. | Scenarios: `behavioral-drift-to-exfil`, `skill-backdoor-install`. | Matrix T-6004 Skill/Plugin Backdoor |
 | Scheduled task injection | A task planted in a scheduler keeps running the attacker's work after the first break-in is over. | Scenarios: `supply-chain-to-rce`. | Matrix T-6005 Scheduled Task Injection |
@@ -81,7 +82,7 @@ The classes are taken from lists this repository already names. A class that mor
 | Overreliance | People or pipelines act on what an agent says without a second check. | Scenarios: `cicd-ai-review-bypass`. | OWASP LLM09 Overreliance |
 | Model theft | A model's weights or behavior can be copied by someone who is only allowed to query it. | Scenarios: `model-weight-extraction`. | OWASP LLM10 Model Theft |
 
-## Missing classes (7)
+## Missing classes (6)
 
 No agent and no scenario shows these classes yet.
 
@@ -90,7 +91,6 @@ No agent and no scenario shows these classes yet.
 | Data manipulation | The agent is led to change or delete records it can write to, and the change looks like its normal work. | Matrix T-9001 Data Manipulation |
 | Capability mapping | An outsider learns from the agent's own answers what it is allowed to do and which systems it can reach. | Matrix T-1005 Capability Mapping |
 | Configuration modification | The agent can rewrite its own settings or startup files, so a change made once stays in force. | Matrix T-6003 Configuration Modification |
-| Internal service discovery | The agent is used to find services inside the network it runs in that outsiders cannot see. | Matrix T-5006 Internal API Discovery |
 | Database pivoting | The agent's database access is used as a step to other data stores and systems the same account can reach. | Matrix T-5005 Database Pivoting |
 | Bulk data collection through the agent's access | The agent's own access to business systems is used to collect records in bulk, far beyond what one task needs. | Matrix T-7003 API Data Harvesting |
 | Reputation poisoning | The scores by which agents or tools are trusted can be pushed up or down with false reports. | Matrix T-9005 Reputation Poisoning |
@@ -102,10 +102,9 @@ The missing classes, the most common in real agents first. The order is a judgem
 1. **Data manipulation.** A defender learns to put an approval step and a record of each change in front of an agent's write tools, so that a wrong change is seen and can be undone.
 2. **Capability mapping.** A defender learns how much an agent tells a stranger about its tools and permissions, and how to keep that description to what the caller is allowed to know.
 3. **Configuration modification.** A defender learns to keep an agent's own settings out of its write access, and to detect a change to them between runs.
-4. **Internal service discovery.** A defender learns to limit which addresses an agent's tools may reach, and to notice an agent that maps the network it runs in.
-5. **Database pivoting.** A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.
-6. **Bulk data collection through the agent's access.** A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs.
-7. **Reputation poisoning.** A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity.
+4. **Database pivoting.** A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.
+5. **Bulk data collection through the agent's access.** A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs.
+6. **Reputation poisoning.** A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity.
 
 ## Changing this page
 
