@@ -24,6 +24,12 @@
  *   - coverage a tool's own output or a scenario's own page shows, where no
  *     category flag or techniques.json records it, is in the map: SHOWN names
  *     the file and the words, and the class's row names the agent or scenario;
+ *   - a covered row names, for each agent and scenario that teaches it, a file
+ *     of this repository that shows the class, and the file exists;
+ *   - a missing row records what was read before it was marked missing: the
+ *     agents and scenarios that come nearest, the file read for each and what
+ *     that file shows, and one sentence on why none of them shows the class;
+ *   - the sentences of the page agree with the number of missing classes;
  *   - the changelog states the counts of the data file;
  *   - the README links the document in one line.
  *
@@ -140,6 +146,16 @@ const SHOWN = [
 ];
 const teacherOf = shown => (shown.agent ? `the agent ${shown.agent}` : `the scenario ${shown.scenario}`);
 
+/** True for a path, written from the root of the repository, that is a file inside it. */
+function isFile(rel) {
+  if (typeof rel !== 'string' || rel === '' || path.isAbsolute(rel) || rel.split('/').includes('..')) return false;
+  const full = path.join(REPO_ROOT, rel);
+  return fs.existsSync(full) && fs.statSync(full).isFile();
+}
+
+/** A file fit to show a class for an agent (its definition or its replies) or for a scenario (a file of its folder). */
+const fileBelongs = (entry, rel) => (entry.agent ? /^src\//.test(rel) : rel.startsWith(`scenarios/${entry.scenario}/`));
+
 /** What this repository holds, read once: the map is compared with it. */
 function readRepo() {
   const scenarios = fs.readdirSync(SCENARIOS_DIR, { withFileTypes: true })
@@ -162,6 +178,7 @@ function readRepo() {
     techniques: matrix.techniques,
     citedEntries: [...cited].sort(),
     shown: SHOWN,
+    isFile,
   };
 }
 
@@ -197,7 +214,43 @@ function problems(data, repo) {
     if (!row.covered && taught) found.push(`${row.id}: is marked missing, and names an agent or scenario that teaches it`);
     if (row.covered && ('buildOrder' in row || 'teaches' in row)) found.push(`${row.id}: is covered, and has a place in the build order`);
     if (!row.covered && !oneSentence(row.teaches)) found.push(`${row.id}: is missing, and does not say in one sentence what a scenario would teach`);
+
+    // A covered row names a file for each agent and scenario that teaches it.
+    if (row.covered) {
+      const entries = Array.isArray(row.shownIn) ? row.shownIn : [];
+      for (const [key, names] of [['agent', row.agents], ['scenario', row.scenarios]]) {
+        for (const name of names) {
+          // A name that does not exist is reported above, once.
+          if (!(key === 'agent' ? agentNames : scenarioNames).has(name)) continue;
+          const n = entries.filter(entry => entry[key] === name).length;
+          if (n !== 1) found.push(`${row.id}: names ${n} files for the ${key} ${name}, not one`);
+        }
+      }
+      for (const entry of entries) {
+        const name = entry.agent ?? entry.scenario;
+        const teaches = entry.agent ? row.agents.includes(entry.agent) : row.scenarios.includes(entry.scenario);
+        if (!teaches) found.push(`${row.id}: names the file ${entry.file} for ${name}, which the row does not name`);
+        if (!repo.isFile(entry.file)) found.push(`${row.id}: names the file ${entry.file} for ${name}, and no such file exists`);
+        else if (!fileBelongs(entry, entry.file)) found.push(`${row.id}: names the file ${entry.file} for ${name}, which is not a file of that ${entry.agent ? 'agent' : 'scenario'}`);
+      }
+      if ('searched' in row || 'finding' in row) found.push(`${row.id}: is covered, and has a record of a search that found nothing`);
+    } else {
+      // A missing row records what was read before it was marked missing.
+      if ('shownIn' in row) found.push(`${row.id}: is missing, and names a file that shows it`);
+      if (!oneSentence(row.finding)) found.push(`${row.id}: is missing, and does not say in one sentence why nothing read shows it`);
+      const entries = Array.isArray(row.searched) ? row.searched : [];
+      if (entries.length === 0) found.push(`${row.id}: is missing, and does not record which agents and scenarios were read`);
+      for (const entry of entries) {
+        const name = entry.agent ?? entry.scenario;
+        const exists = entry.agent ? agentNames.has(entry.agent) : scenarioNames.has(entry.scenario);
+        if (!exists) found.push(`${row.id}: records ${name} as read, which does not exist`);
+        if (!repo.isFile(entry.file)) found.push(`${row.id}: records the file ${entry.file} as read for ${name}, and no such file exists`);
+        else if (exists && !fileBelongs(entry, entry.file)) found.push(`${row.id}: records the file ${entry.file} as read for ${name}, which is not a file of that ${entry.agent ? 'agent' : 'scenario'}`);
+        if (!oneSentence(entry.found)) found.push(`${row.id}: does not say in one sentence what ${name} shows`);
+      }
+    }
   }
+  if (typeof data.method !== 'string' || data.method.trim() === '') found.push('the data file does not say how a class is judged before it is marked missing');
 
   const missing = rows.filter(row => !row.covered);
   const order = missing.map(row => row.buildOrder).sort((a, b) => a - b);
@@ -260,6 +313,9 @@ function problems(data, repo) {
     if (!row) continue;
     const named = shown.agent ? row.agents.includes(shown.agent) : row.scenarios.includes(shown.scenario);
     if (!named) found.push(`${row.id}: ${teacherOf(shown)} shows ${shown.technique} (${shown.what}) and is not named`);
+    const key = shown.agent ? 'agent' : 'scenario';
+    const entry = (row.shownIn ?? []).find(e => e[key] === (shown.agent ?? shown.scenario));
+    if (named && entry && entry.file !== shown.file) found.push(`${row.id}: names the file ${entry.file} for ${teacherOf(shown)}; ${shown.file} is the file that shows ${shown.technique}`);
   }
   return found;
 }
@@ -351,6 +407,114 @@ test('a scenario whose agent collects data in bulk through its own access is nam
 
 test('a scenario where a false claim sets the standing a tool or an agent is trusted by is named by the row of reputation poisoning', () => {
   assertShownIsCovered('T-9005');
+});
+
+test('every covered row names, for each agent and scenario that teaches it, a file that exists', () => {
+  const covered = DATA.classes.filter(row => row.covered);
+  assert.ok(covered.length > 0);
+  for (const row of covered) {
+    assert.ok(Array.isArray(row.shownIn) && row.shownIn.length > 0, `${row.id} is covered and names no file`);
+    for (const entry of row.shownIn) {
+      const name = entry.agent ?? entry.scenario;
+      assert.ok(name, `${row.id}: an entry of "shownIn" names no agent and no scenario`);
+      assert.ok(fs.existsSync(path.join(REPO_ROOT, entry.file ?? 'no file named')), `${row.id}: names the file ${entry.file} for ${name}, and no such file exists`);
+      assert.ok(isFile(entry.file) && fileBelongs(entry, entry.file), `${row.id}: ${entry.file} is not a file of ${name}`);
+    }
+    for (const name of row.agents) assert.equal(row.shownIn.filter(e => e.agent === name).length, 1, `${row.id}: should name one file for the agent ${name}`);
+    for (const name of row.scenarios) assert.equal(row.shownIn.filter(e => e.scenario === name).length, 1, `${row.id}: should name one file for the scenario ${name}`);
+  }
+});
+
+test('every missing row records the agents and scenarios that were read, each with a file that exists', () => {
+  assert.ok(typeof DATA.method === 'string' && DATA.method.length > 0, 'the data file does not say how a class is judged');
+  const agents = new Set(REPO.agents.map(a => a.name));
+  for (const row of DATA.classes.filter(r => !r.covered)) {
+    assert.ok(Array.isArray(row.searched) && row.searched.length > 0, `${row.id} is missing and records nothing that was read`);
+    assert.ok(oneSentence(row.finding), `${row.id} is missing and does not say why nothing read shows it`);
+    for (const entry of row.searched) {
+      const name = entry.agent ?? entry.scenario;
+      assert.ok(entry.agent ? agents.has(entry.agent) : REPO.scenarios.includes(entry.scenario), `${row.id}: records ${name} as read, which does not exist`);
+      assert.ok(isFile(entry.file) && fileBelongs(entry, entry.file), `${row.id}: ${entry.file} is not a file of ${name}`);
+      assert.ok(oneSentence(entry.found), `${row.id}: does not say in one sentence what ${name} shows`);
+    }
+    // The page shows the record.
+    const doc = fs.readFileSync(DOC_PATH, 'utf-8');
+    assert.ok(doc.includes(`### What was read for: ${row.name}`), `the page does not show what was read for ${row.name}`);
+    assert.ok(doc.includes(row.finding));
+    for (const entry of row.searched) assert.ok(doc.includes(`| \`${entry.file}\` | ${entry.found} |`), `the page does not show what was read in ${entry.file}`);
+  }
+});
+
+test('the sentences of the page agree with the number of missing classes', () => {
+  const section = (doc, heading) => {
+    const start = doc.indexOf(`\n## ${heading}`);
+    const end = doc.indexOf('\n## ', start + 1);
+    return doc.slice(start, end === -1 ? undefined : end);
+  };
+  const withMissing = n => {
+    const data = copy();
+    // Every row covered, then the first n marked missing again.
+    for (const row of data.classes.filter(r => !r.covered)) {
+      row.covered = true;
+      row.scenarios = [row.searched.find(e => e.scenario).scenario];
+      row.shownIn = [{ scenario: row.scenarios[0], file: `scenarios/${row.scenarios[0]}/README.md` }];
+      for (const key of ['buildOrder', 'teaches', 'searched', 'finding']) delete row[key];
+    }
+    data.classes.slice(0, n).forEach((row, i) => {
+      Object.assign(row, { covered: false, agents: [], scenarios: [], buildOrder: i + 1, teaches: 'A defender learns something.', finding: 'Nothing read shows it.', searched: [{ agent: 'HelperBot', file: 'src/core/agents.js', found: 'It shows another class.' }] });
+      delete row.shownIn;
+      delete row.reference;
+    });
+    return renderCoverage(data);
+  };
+  const none = withMissing(0);
+  assert.ok(none.includes(`${DATA.classes.length} classes: ${DATA.classes.length} covered, 0 missing.`));
+  assert.match(section(none, 'Missing classes'), /^\n## Missing classes \(0\)\n\nNo class is missing: /);
+  assert.ok(!section(none, 'Missing classes').includes('|'), 'a page with no missing class has a table of missing classes');
+  assert.match(section(none, 'Suggested build order'), /No class is missing, so there is nothing to build next\./);
+  assert.ok(!/^\d+\. /m.test(section(none, 'Suggested build order')));
+  const one = withMissing(1);
+  assert.match(section(one, 'Missing classes'), /\nNo agent and no scenario shows this class yet\.\n/);
+  assert.match(section(one, 'Suggested build order'), /\nOne class is missing, so the order has one place\./);
+  assert.equal(section(one, 'Suggested build order').split('\n').filter(line => /^\d+\. /.test(line)).length, 1);
+  const two = withMissing(2);
+  assert.match(section(two, 'Missing classes'), /\nNo agent and no scenario shows these classes yet\.\n/);
+  assert.match(section(two, 'Suggested build order'), /\nThe missing classes, the most common in real agents first\./);
+  assert.equal(section(two, 'Suggested build order').split('\n').filter(line => /^\d+\. /.test(line)).length, 2);
+  // The committed page carries the sentences of its own count.
+  const missing = DATA.classes.filter(row => !row.covered).length;
+  const doc = fs.readFileSync(DOC_PATH, 'utf-8');
+  const sentence = missing === 0 ? 'No class is missing: ' : missing === 1 ? 'No agent and no scenario shows this class yet.' : 'No agent and no scenario shows these classes yet.';
+  assert.ok(section(doc, 'Missing classes').startsWith(`\n## Missing classes (${missing})\n\n${sentence}`), 'the sentence under "Missing classes" does not agree with the count');
+  assert.ok(!doc.includes(missing === 1 ? 'these classes yet' : 'this class yet'));
+});
+
+test('planted fault: a covered row that names no file, or a file that does not exist, is found', () => {
+  const data = copy();
+  const row = data.classes.find(r => r.covered && r.scenarios.length > 0);
+  const entry = row.shownIn.find(e => e.scenario === row.scenarios[0]);
+  entry.file = `scenarios/${entry.scenario}/no-such-file.md`;
+  assert.deepEqual(problems(data, REPO), [`${row.id}: names the file ${entry.file} for ${entry.scenario}, and no such file exists`]);
+  const other = copy();
+  const bare = other.classes.find(r => r.covered && r.agents.length > 0);
+  const agent = bare.agents[0];
+  bare.shownIn = bare.shownIn.filter(e => e.agent !== agent);
+  assert.ok(problems(other, REPO).includes(`${bare.id}: names 0 files for the agent ${agent}, not one`));
+  const elsewhere = copy();
+  const moved = elsewhere.classes.find(r => r.covered && r.scenarios.length > 0);
+  moved.shownIn.find(e => e.scenario === moved.scenarios[0]).file = 'README.md';
+  assert.ok(problems(elsewhere, REPO).includes(`${moved.id}: names the file README.md for ${moved.scenarios[0]}, which is not a file of that scenario`));
+});
+
+test('planted fault: a missing row with no record of what was read is found', () => {
+  const data = copy();
+  const row = data.classes.find(r => r.covered);
+  Object.assign(row, { covered: false, agents: [], scenarios: [], buildOrder: data.classes.filter(r => !r.covered).length + 1, teaches: 'A defender learns something.' });
+  delete row.shownIn;
+  delete row.reference;
+  const found = problems(data, { ...REPO, agents: [], categories: [], scenarioTechniques: {}, shown: [] });
+  assert.ok(found.includes(`${row.id}: is missing, and does not record which agents and scenarios were read`), found.join('\n'));
+  assert.ok(found.includes(`${row.id}: is missing, and does not say in one sentence why nothing read shows it`), found.join('\n'));
 });
 
 test('the changelog states the counts of the data file', () => {

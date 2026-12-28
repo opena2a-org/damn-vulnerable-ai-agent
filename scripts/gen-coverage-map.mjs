@@ -46,6 +46,39 @@ function taughtBy(row) {
   return parts.join(' ');
 }
 
+/** The files a covered row names for its agents and scenarios, each once, in the row's order. */
+function shownIn(row) {
+  return code([...new Set((row.shownIn ?? []).map(entry => entry.file))]);
+}
+
+/** What was read for a missing row: its finding, then one line per agent or scenario read. */
+function whatWasRead(row) {
+  return [
+    `### What was read for: ${row.name}`,
+    '',
+    row.finding,
+    '',
+    '| Agent or scenario | File read | What it shows |',
+    '|-------------------|-----------|---------------|',
+    ...(row.searched ?? []).map(entry => `| ${cell(entry.agent ?? `\`${entry.scenario}\``)} | \`${cell(entry.file)}\` | ${cell(entry.found)} |`),
+    '',
+  ];
+}
+
+/** The sentence under the heading of the missing classes, for their number. */
+function missingSentence(n) {
+  if (n === 0) return 'No class is missing: an agent or a scenario of this repository shows every class.';
+  if (n === 1) return 'No agent and no scenario shows this class yet.';
+  return 'No agent and no scenario shows these classes yet.';
+}
+
+/** The sentence under the heading of the build order, for the number of missing classes. */
+function orderSentence(n) {
+  if (n === 0) return 'No class is missing, so there is nothing to build next.';
+  if (n === 1) return 'One class is missing, so the order has one place. The line says what a scenario would teach a defender.';
+  return 'The missing classes, the most common in real agents first. The order is a judgement: nothing in this repository measures how often a class occurs. Each line says what a scenario would teach a defender.';
+}
+
 /** The text of docs/coverage/README.md for a data file. */
 export function renderCoverage(data = readCoverage()) {
   const { lists, classes } = data;
@@ -64,6 +97,8 @@ export function renderCoverage(data = readCoverage()) {
     '',
     'A class is covered only when an agent or a scenario of this repository shows it. An agent is named as in [Agents](../agent-fleet.md). A scenario is named by its folder under `scenarios/`, as in the [scenario index](../scenarios/README.md).',
     '',
+    data.method,
+    '',
     '## Where the classes come from',
     '',
     'The classes are taken from lists this repository already names. A class that more than one list names has one row.',
@@ -74,27 +109,34 @@ export function renderCoverage(data = readCoverage()) {
     '',
     `## Covered classes (${covered.length})`,
     '',
-    '| Class | What it is | Taught today by | From |',
-    '|-------|------------|-----------------|------|',
-    ...covered.map(row => `| ${cell(row.name)} | ${cell(row.description)} | ${cell(taughtBy(row))} | ${cell(from(row, lists))} |`),
+    'Each row names the files that show the class: the file of an agent, or a file of the scenario.',
+    '',
+    '| Class | What it is | Taught today by | Shown in | From |',
+    '|-------|------------|-----------------|----------|------|',
+    ...covered.map(row => `| ${cell(row.name)} | ${cell(row.description)} | ${cell(taughtBy(row))} | ${cell(shownIn(row))} | ${cell(from(row, lists))} |`),
     '',
     `## Missing classes (${missing.length})`,
     '',
-    'No agent and no scenario shows these classes yet.',
+    missingSentence(missing.length),
     '',
-    '| Class | What it is | From |',
-    '|-------|------------|------|',
-    ...missing.map(row => `| ${cell(row.name)} | ${cell(row.description)} | ${cell(from(row, lists))} |`),
-    '',
+    ...(missing.length === 0 ? [] : [
+      '| Class | What it is | From |',
+      '|-------|------------|------|',
+      ...missing.map(row => `| ${cell(row.name)} | ${cell(row.description)} | ${cell(from(row, lists))} |`),
+      '',
+      ...missing.flatMap(whatWasRead),
+    ]),
     '## Suggested build order',
     '',
-    'The missing classes, the most common in real agents first. The order is a judgement: nothing in this repository measures how often a class occurs. Each line says what a scenario would teach a defender.',
+    orderSentence(missing.length),
     '',
-    ...missing.map((row, i) => `${i + 1}. **${row.name}.** ${row.teaches}`),
-    '',
+    ...(missing.length === 0 ? [] : [
+      ...missing.map((row, i) => `${i + 1}. **${row.name}.** ${row.teaches}`),
+      '',
+    ]),
     '## Changing this page',
     '',
-    'Edit `docs/coverage/coverage.json`, then run `node scripts/gen-coverage-map.mjs`. `npm test` fails when this page and the data file differ, when a row names an agent or a scenario that does not exist, and when an agent is named by no row.',
+    'Edit `docs/coverage/coverage.json`, then run `node scripts/gen-coverage-map.mjs`. `npm test` fails when this page and the data file differ, when a row names an agent or a scenario that does not exist, when an agent is named by no row, when a covered row names no file for an agent or a scenario or names a file that does not exist, and when a missing row does not record what was read.',
     '',
     '---',
     '',

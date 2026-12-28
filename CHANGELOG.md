@@ -13,13 +13,17 @@ It is generated from `docs/coverage/coverage.json` by
 classes, 64 covered and 1 missing. The classes are those of the 12 threat
 categories, of the copy of the AI Agent Threat Matrix under `test-support/`
 and of the ten-entry list the scenario pages cite. A class is covered only
-when an agent or a scenario shows it.
+when an agent or a scenario shows it. A covered row names, for each agent and
+scenario, a file that shows the class. A missing row records the agents and
+scenarios that were read before it was marked missing, and what each shows.
 
 `npm test` fails when the page and the data file differ, when a row names an
 agent or a scenario that does not exist, when an agent is named by no row,
 when an entry of one of the three lists has no row, and when a row leaves out
 an agent or a scenario that the test records as showing its class in a tool's
-output or on a scenario's page. The README links the page in one line. No agent, scenario or dashboard file changed.
+output or on a scenario's page. It also fails when a covered row names no
+file for an agent or a scenario, or a file that does not exist, and when a
+missing row does not record what was read. The README links the page in one line. No agent, scenario or dashboard file changed.
 
 ### Changed: no challenge verifies on its own solution or hints
 

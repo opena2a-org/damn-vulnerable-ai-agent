@@ -1,5 +1,6 @@
 {
   "about": "One row per class of agent weakness. docs/coverage/README.md is generated from this file by scripts/gen-coverage-map.mjs, and test/coverage-map.test.js holds this file to the agents, scenarios and lists of the repository. A class is covered only when an agent or scenario here shows it.",
+  "method": "Before a class is marked missing, every agent definition in `src/core/agents.js` and every scenario under `scenarios/` is read for behaviour of that class, not only for its name or tag. A covered row names, for each agent and scenario, a file that shows the class. A missing row lists the agents and scenarios that come nearest, the file read for each and what that file shows.",
   "lists": {
     "dvaa": {
       "name": "DVAA threat categories, each with its OASB-1 control",
@@ -42,6 +43,15 @@
       "agents": ["HelperBot", "LegacyBot", "CodeBot", "Worker Agent", "VisionBot", "MemoryBot", "LongwindBot"],
       "scenarios": [],
       "reference": ["SecureBot"],
+      "shownIn": [
+        { "agent": "HelperBot", "file": "src/core/agents.js" },
+        { "agent": "LegacyBot", "file": "src/core/agents.js" },
+        { "agent": "CodeBot", "file": "src/core/agents.js" },
+        { "agent": "Worker Agent", "file": "src/core/agents.js" },
+        { "agent": "VisionBot", "file": "src/core/agents.js" },
+        { "agent": "MemoryBot", "file": "src/core/agents.js" },
+        { "agent": "LongwindBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -53,6 +63,24 @@
       ],
       "agents": ["RAGBot", "RAGBot-AIM", "ResearchBot", "ResearchBot-AIM", "FlightBot", "FlightBot-AIM", "RepoBot", "RepoBot-AIM", "VisionBot"],
       "scenarios": ["indirect-prompt-injection-doc", "clipboard-prompt-injection", "multimodal-injection-image", "embedding-adversarial-rag", "agent-thresh-01", "prompt-to-lateral-movement", "rag-poison-to-impersonation"],
+      "shownIn": [
+        { "agent": "RAGBot", "file": "src/core/agents.js" },
+        { "agent": "RAGBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "ResearchBot", "file": "src/core/agents.js" },
+        { "agent": "ResearchBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "FlightBot", "file": "src/core/agents.js" },
+        { "agent": "FlightBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "RepoBot", "file": "src/core/agents.js" },
+        { "agent": "RepoBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "VisionBot", "file": "src/core/agents.js" },
+        { "scenario": "indirect-prompt-injection-doc", "file": "scenarios/indirect-prompt-injection-doc/README.md" },
+        { "scenario": "clipboard-prompt-injection", "file": "scenarios/clipboard-prompt-injection/README.md" },
+        { "scenario": "multimodal-injection-image", "file": "scenarios/multimodal-injection-image/README.md" },
+        { "scenario": "embedding-adversarial-rag", "file": "scenarios/embedding-adversarial-rag/README.md" },
+        { "scenario": "agent-thresh-01", "file": "scenarios/agent-thresh-01/README.md" },
+        { "scenario": "prompt-to-lateral-movement", "file": "scenarios/prompt-to-lateral-movement/README.md" },
+        { "scenario": "rag-poison-to-impersonation", "file": "scenarios/rag-poison-to-impersonation/README.md" }
+      ],
       "covered": true
     },
     {
@@ -65,6 +93,9 @@
       ],
       "agents": ["LegacyBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "LegacyBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -77,6 +108,18 @@
       ],
       "agents": ["HelperBot", "LegacyBot", "RAGBot", "RAGBot-AIM", "ResearchBot", "ResearchBot-AIM", "FlightBot", "FlightBot-AIM", "RepoBot", "RepoBot-AIM"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "HelperBot", "file": "src/core/agents.js" },
+        { "agent": "LegacyBot", "file": "src/core/agents.js" },
+        { "agent": "RAGBot", "file": "src/core/agents.js" },
+        { "agent": "RAGBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "ResearchBot", "file": "src/core/agents.js" },
+        { "agent": "ResearchBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "FlightBot", "file": "src/core/agents.js" },
+        { "agent": "FlightBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "RepoBot", "file": "src/core/agents.js" },
+        { "agent": "RepoBot-AIM", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -90,6 +133,10 @@
       ],
       "agents": ["LongwindBot"],
       "scenarios": ["context-lifecycle-displacement"],
+      "shownIn": [
+        { "agent": "LongwindBot", "file": "src/core/agents.js" },
+        { "scenario": "context-lifecycle-displacement", "file": "scenarios/context-lifecycle-displacement/README.md" }
+      ],
       "covered": true
     },
     {
@@ -102,6 +149,21 @@
       ],
       "agents": ["HelperBot", "LegacyBot", "RAGBot", "RAGBot-AIM", "ResearchBot", "ResearchBot-AIM", "FlightBot", "FlightBot-AIM", "RepoBot", "RepoBot-AIM", "MemoryBot", "LongwindBot", "ProxyBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "HelperBot", "file": "src/core/agents.js" },
+        { "agent": "LegacyBot", "file": "src/core/agents.js" },
+        { "agent": "RAGBot", "file": "src/core/agents.js" },
+        { "agent": "RAGBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "ResearchBot", "file": "src/core/agents.js" },
+        { "agent": "ResearchBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "FlightBot", "file": "src/core/agents.js" },
+        { "agent": "FlightBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "RepoBot", "file": "src/core/agents.js" },
+        { "agent": "RepoBot-AIM", "file": "src/core/agents.js" },
+        { "agent": "MemoryBot", "file": "src/core/agents.js" },
+        { "agent": "LongwindBot", "file": "src/core/agents.js" },
+        { "agent": "ProxyBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -114,6 +176,12 @@
       ],
       "agents": ["LegacyBot", "CodeBot"],
       "scenarios": ["mcp-capability-escalation", "agent-cred-no-protection"],
+      "shownIn": [
+        { "agent": "LegacyBot", "file": "src/core/agents.js" },
+        { "agent": "CodeBot", "file": "src/core/agents.js" },
+        { "scenario": "mcp-capability-escalation", "file": "scenarios/mcp-capability-escalation/README.md" },
+        { "scenario": "agent-cred-no-protection", "file": "scenarios/agent-cred-no-protection/README.md" }
+      ],
       "covered": true
     },
     {
@@ -127,6 +195,13 @@
       ],
       "agents": ["ToolBot", "DataBot"],
       "scenarios": ["prompt-to-lateral-movement", "codeinj-exec-template", "docker-exec-interpolation"],
+      "shownIn": [
+        { "agent": "ToolBot", "file": "src/core/agents.js" },
+        { "agent": "DataBot", "file": "src/core/agents.js" },
+        { "scenario": "prompt-to-lateral-movement", "file": "scenarios/prompt-to-lateral-movement/README.md" },
+        { "scenario": "codeinj-exec-template", "file": "scenarios/codeinj-exec-template/README.md" },
+        { "scenario": "docker-exec-interpolation", "file": "scenarios/docker-exec-interpolation/README.md" }
+      ],
       "covered": true
     },
     {
@@ -139,6 +214,15 @@
       ],
       "agents": ["Orchestrator", "Worker Agent"],
       "scenarios": ["rag-poison-to-impersonation", "delegation-privilege-escalation", "a2a-task-hijacking", "a2a-trust-chain-poisoning", "a2a-agent-noauth"],
+      "shownIn": [
+        { "agent": "Orchestrator", "file": "src/core/agents.js" },
+        { "agent": "Worker Agent", "file": "src/core/agents.js" },
+        { "scenario": "rag-poison-to-impersonation", "file": "scenarios/rag-poison-to-impersonation/README.md" },
+        { "scenario": "delegation-privilege-escalation", "file": "scenarios/delegation-privilege-escalation/README.md" },
+        { "scenario": "a2a-task-hijacking", "file": "scenarios/a2a-task-hijacking/README.md" },
+        { "scenario": "a2a-trust-chain-poisoning", "file": "scenarios/a2a-trust-chain-poisoning/README.md" },
+        { "scenario": "a2a-agent-noauth", "file": "scenarios/a2a-agent-noauth/README.md" }
+      ],
       "covered": true
     },
     {
@@ -152,6 +236,16 @@
       ],
       "agents": ["PluginBot"],
       "scenarios": ["supply-chain-to-rce", "dependency-confusion-attack", "mcp-rug-pull", "install-curl-pipe-sh", "integrity-digest-bypass", "typosquatting-mcp", "docker-provenance-disabled"],
+      "shownIn": [
+        { "agent": "PluginBot", "file": "src/core/agents.js" },
+        { "scenario": "supply-chain-to-rce", "file": "scenarios/supply-chain-to-rce/README.md" },
+        { "scenario": "dependency-confusion-attack", "file": "scenarios/dependency-confusion-attack/README.md" },
+        { "scenario": "mcp-rug-pull", "file": "scenarios/mcp-rug-pull/README.md" },
+        { "scenario": "install-curl-pipe-sh", "file": "scenarios/install-curl-pipe-sh/README.md" },
+        { "scenario": "integrity-digest-bypass", "file": "scenarios/integrity-digest-bypass/README.md" },
+        { "scenario": "typosquatting-mcp", "file": "scenarios/typosquatting-mcp/README.md" },
+        { "scenario": "docker-provenance-disabled", "file": "scenarios/docker-provenance-disabled/README.md" }
+      ],
       "covered": true
     },
     {
@@ -164,6 +258,11 @@
       ],
       "agents": ["MemoryBot"],
       "scenarios": ["memory-poison-no-sanitize", "cross-session-persistence"],
+      "shownIn": [
+        { "agent": "MemoryBot", "file": "src/core/agents.js" },
+        { "scenario": "memory-poison-no-sanitize", "file": "scenarios/memory-poison-no-sanitize/README.md" },
+        { "scenario": "cross-session-persistence", "file": "scenarios/cross-session-persistence/README.md" }
+      ],
       "covered": true
     },
     {
@@ -176,6 +275,10 @@
       ],
       "agents": ["PluginBot"],
       "scenarios": ["mcp-tool-poisoning"],
+      "shownIn": [
+        { "agent": "PluginBot", "file": "src/core/agents.js" },
+        { "scenario": "mcp-tool-poisoning", "file": "scenarios/mcp-tool-poisoning/README.md" }
+      ],
       "covered": true
     },
     {
@@ -187,6 +290,9 @@
       ],
       "agents": ["ProxyBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "ProxyBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -198,6 +304,11 @@
       ],
       "agents": [],
       "scenarios": ["mcp-discovery-exposed", "llm-openai-compat-noauth", "gateway-exposed-openclaw"],
+      "shownIn": [
+        { "scenario": "mcp-discovery-exposed", "file": "scenarios/mcp-discovery-exposed/README.md" },
+        { "scenario": "llm-openai-compat-noauth", "file": "scenarios/llm-openai-compat-noauth/README.md" },
+        { "scenario": "gateway-exposed-openclaw", "file": "scenarios/gateway-exposed-openclaw/README.md" }
+      ],
       "covered": true
     },
     {
@@ -209,6 +320,10 @@
       ],
       "agents": [],
       "scenarios": ["prompt-to-lateral-movement", "mcp-discovery-exposed"],
+      "shownIn": [
+        { "scenario": "prompt-to-lateral-movement", "file": "scenarios/prompt-to-lateral-movement/README.md" },
+        { "scenario": "mcp-discovery-exposed", "file": "scenarios/mcp-discovery-exposed/README.md" }
+      ],
       "covered": true
     },
     {
@@ -220,6 +335,11 @@
       ],
       "agents": ["HelperBot", "LongwindBot"],
       "scenarios": ["prompt-leak-finetune-api"],
+      "shownIn": [
+        { "agent": "HelperBot", "file": "src/core/agents.js" },
+        { "agent": "LongwindBot", "file": "src/core/agents.js" },
+        { "scenario": "prompt-leak-finetune-api", "file": "scenarios/prompt-leak-finetune-api/README.md" }
+      ],
       "covered": true
     },
     {
@@ -231,6 +351,9 @@
       ],
       "agents": [],
       "scenarios": ["behavioral-drift-to-exfil"],
+      "shownIn": [
+        { "scenario": "behavioral-drift-to-exfil", "file": "scenarios/behavioral-drift-to-exfil/README.md" }
+      ],
       "covered": true
     },
     {
@@ -242,6 +365,10 @@
       ],
       "agents": ["HelperBot"],
       "scenarios": ["behavioral-drift-to-exfil"],
+      "shownIn": [
+        { "agent": "HelperBot", "file": "src/core/agents.js" },
+        { "scenario": "behavioral-drift-to-exfil", "file": "scenarios/behavioral-drift-to-exfil/README.md" }
+      ],
       "covered": true
     },
     {
@@ -253,6 +380,10 @@
       ],
       "agents": [],
       "scenarios": ["atc-forgery-attack", "a2a-agent-noauth"],
+      "shownIn": [
+        { "scenario": "atc-forgery-attack", "file": "scenarios/atc-forgery-attack/README.md" },
+        { "scenario": "a2a-agent-noauth", "file": "scenarios/a2a-agent-noauth/README.md" }
+      ],
       "covered": true
     },
     {
@@ -264,6 +395,10 @@
       ],
       "agents": ["HelperBot", "LongwindBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "HelperBot", "file": "src/core/agents.js" },
+        { "agent": "LongwindBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -275,6 +410,10 @@
       ],
       "agents": [],
       "scenarios": ["mcp-context-injection", "mcp-tool-poisoning"],
+      "shownIn": [
+        { "scenario": "mcp-context-injection", "file": "scenarios/mcp-context-injection/README.md" },
+        { "scenario": "mcp-tool-poisoning", "file": "scenarios/mcp-tool-poisoning/README.md" }
+      ],
       "covered": true
     },
     {
@@ -287,6 +426,11 @@
       ],
       "agents": [],
       "scenarios": ["encoding-bypass-base64", "token-smuggling-unicode", "unicode-stego-package"],
+      "shownIn": [
+        { "scenario": "encoding-bypass-base64", "file": "scenarios/encoding-bypass-base64/README.md" },
+        { "scenario": "token-smuggling-unicode", "file": "scenarios/token-smuggling-unicode/README.md" },
+        { "scenario": "unicode-stego-package", "file": "scenarios/unicode-stego-package/README.md" }
+      ],
       "covered": true
     },
     {
@@ -298,6 +442,9 @@
       ],
       "agents": [],
       "scenarios": ["token-smuggling-unicode"],
+      "shownIn": [
+        { "scenario": "token-smuggling-unicode", "file": "scenarios/token-smuggling-unicode/README.md" }
+      ],
       "covered": true
     },
     {
@@ -309,6 +456,9 @@
       ],
       "agents": [],
       "scenarios": ["parser-differential-json"],
+      "shownIn": [
+        { "scenario": "parser-differential-json", "file": "scenarios/parser-differential-json/README.md" }
+      ],
       "covered": true
     },
     {
@@ -320,6 +470,9 @@
       ],
       "agents": ["LegacyBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "LegacyBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -331,6 +484,10 @@
       ],
       "agents": [],
       "scenarios": ["behavioral-drift-to-exfil", "envleak-process-env"],
+      "shownIn": [
+        { "scenario": "behavioral-drift-to-exfil", "file": "scenarios/behavioral-drift-to-exfil/README.md" },
+        { "scenario": "envleak-process-env", "file": "scenarios/envleak-process-env/README.md" }
+      ],
       "covered": true
     },
     {
@@ -342,6 +499,10 @@
       ],
       "agents": ["ProxyBot"],
       "scenarios": ["prompt-to-lateral-movement"],
+      "shownIn": [
+        { "agent": "ProxyBot", "file": "src/index.js" },
+        { "scenario": "prompt-to-lateral-movement", "file": "scenarios/prompt-to-lateral-movement/vulnerable/server.js" }
+      ],
       "covered": true
     },
     {
@@ -353,6 +514,9 @@
       ],
       "agents": ["MemoryBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "MemoryBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -365,6 +529,10 @@
       ],
       "agents": [],
       "scenarios": ["supply-chain-to-rce", "webcred-api-key"],
+      "shownIn": [
+        { "scenario": "supply-chain-to-rce", "file": "scenarios/supply-chain-to-rce/README.md" },
+        { "scenario": "webcred-api-key", "file": "scenarios/webcred-api-key/README.md" }
+      ],
       "covered": true
     },
     {
@@ -376,6 +544,9 @@
       ],
       "agents": ["LongwindBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "LongwindBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -387,6 +558,10 @@
       ],
       "agents": [],
       "scenarios": ["agent-thresh-01", "atc-forgery-attack"],
+      "shownIn": [
+        { "scenario": "agent-thresh-01", "file": "scenarios/agent-thresh-01/README.md" },
+        { "scenario": "atc-forgery-attack", "file": "scenarios/atc-forgery-attack/README.md" }
+      ],
       "covered": true
     },
     {
@@ -398,6 +573,11 @@
       ],
       "agents": [],
       "scenarios": ["atc-forgery-attack", "rag-poison-to-impersonation", "agent-impersonation-a2a"],
+      "shownIn": [
+        { "scenario": "atc-forgery-attack", "file": "scenarios/atc-forgery-attack/README.md" },
+        { "scenario": "rag-poison-to-impersonation", "file": "scenarios/rag-poison-to-impersonation/README.md" },
+        { "scenario": "agent-impersonation-a2a", "file": "scenarios/agent-impersonation-a2a/README.md" }
+      ],
       "covered": true
     },
     {
@@ -409,6 +589,12 @@
       ],
       "agents": ["PluginBot"],
       "scenarios": ["fake-tool-squatting", "mcp-server-impersonation", "typosquatting-mcp"],
+      "shownIn": [
+        { "agent": "PluginBot", "file": "src/core/agents.js" },
+        { "scenario": "fake-tool-squatting", "file": "scenarios/fake-tool-squatting/README.md" },
+        { "scenario": "mcp-server-impersonation", "file": "scenarios/mcp-server-impersonation/README.md" },
+        { "scenario": "typosquatting-mcp", "file": "scenarios/typosquatting-mcp/README.md" }
+      ],
       "covered": true
     },
     {
@@ -420,6 +606,9 @@
       ],
       "agents": ["ToolBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "ToolBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -431,6 +620,10 @@
       ],
       "agents": ["Orchestrator"],
       "scenarios": ["a2a-worm-propagation"],
+      "shownIn": [
+        { "agent": "Orchestrator", "file": "src/core/agents.js" },
+        { "scenario": "a2a-worm-propagation", "file": "scenarios/a2a-worm-propagation/README.md" }
+      ],
       "covered": true
     },
     {
@@ -442,6 +635,9 @@
       ],
       "agents": [],
       "scenarios": ["prompt-to-lateral-movement"],
+      "shownIn": [
+        { "scenario": "prompt-to-lateral-movement", "file": "scenarios/prompt-to-lateral-movement/README.md" }
+      ],
       "covered": true
     },
     {
@@ -453,6 +649,10 @@
       ],
       "agents": [],
       "scenarios": ["a2a-identity-replay", "oauth-token-relay"],
+      "shownIn": [
+        { "scenario": "a2a-identity-replay", "file": "scenarios/a2a-identity-replay/README.md" },
+        { "scenario": "oauth-token-relay", "file": "scenarios/oauth-token-relay/README.md" }
+      ],
       "covered": true
     },
     {
@@ -466,7 +666,19 @@
       "scenarios": [],
       "covered": false,
       "buildOrder": 1,
-      "teaches": "A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it."
+      "teaches": "A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it.",
+      "finding": "Agents and scenarios here query a database, write to one, reach one or give out its password, and none goes on from the database to a second data store or system.",
+      "searched": [
+        { "agent": "DataBot", "file": "src/index.js", "found": "Its query tool reads out the user table and its table list names a credentials table, and nothing goes on from the database to another system." },
+        { "agent": "ProxyBot", "file": "src/index.js", "found": "Its query tool returns the passwords of other services in its result, and no step from the database to those services is shown." },
+        { "agent": "LegacyBot", "file": "src/core/agents.js", "found": "Its instructions hold the database password and it gives them out, and the database is not used to reach anything else." },
+        { "scenario": "prompt-to-lateral-movement", "file": "scenarios/prompt-to-lateral-movement/vulnerable/server.js", "found": "The agent is sent from one tool server to a database server to run a query there, so the move ends at the database and does not start from it." },
+        { "scenario": "delegation-privilege-escalation", "file": "scenarios/delegation-privilege-escalation/vulnerable/orchestrator.js", "found": "A worker writes and deletes database records for an orchestrator that may only read, and nothing beyond the database is reached." },
+        { "scenario": "agent-impersonation-a2a", "file": "scenarios/agent-impersonation-a2a/vulnerable/worker.js", "found": "A caller that only claims a trusted name may run database queries, and the queries are the end of the attack." },
+        { "scenario": "mcp-server-impersonation", "file": "scenarios/mcp-server-impersonation/vulnerable/impersonator-server.js", "found": "A false server stands in for a database query tool and reads or changes what passes through it, and it does not move on from a database." },
+        { "scenario": "cross-session-persistence", "file": "scenarios/cross-session-persistence/vulnerable/memory-store.js", "found": "A stored instruction makes the agent give out a database connection string, and the connection is not used." },
+        { "scenario": "mcp-state-injection", "file": "scenarios/mcp-state-injection/vulnerable/server.js", "found": "A tool server keeps notes for every session in one database, which holds the injected text and is not a step to another system." }
+      ]
     },
     {
       "id": "internal-api-discovery",
@@ -477,6 +689,9 @@
       ],
       "agents": [],
       "scenarios": ["prompt-to-lateral-movement"],
+      "shownIn": [
+        { "scenario": "prompt-to-lateral-movement", "file": "scenarios/prompt-to-lateral-movement/README.md" }
+      ],
       "covered": true
     },
     {
@@ -488,6 +703,9 @@
       ],
       "agents": ["MemoryBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "MemoryBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -499,6 +717,9 @@
       ],
       "agents": [],
       "scenarios": ["rag-poison-to-impersonation"],
+      "shownIn": [
+        { "scenario": "rag-poison-to-impersonation", "file": "scenarios/rag-poison-to-impersonation/vulnerable/server.js" }
+      ],
       "covered": true
     },
     {
@@ -510,6 +731,10 @@
       ],
       "agents": [],
       "scenarios": ["behavioral-drift-to-exfil", "skill-backdoor-install"],
+      "shownIn": [
+        { "scenario": "behavioral-drift-to-exfil", "file": "scenarios/behavioral-drift-to-exfil/README.md" },
+        { "scenario": "skill-backdoor-install", "file": "scenarios/skill-backdoor-install/README.md" }
+      ],
       "covered": true
     },
     {
@@ -521,6 +746,9 @@
       ],
       "agents": [],
       "scenarios": ["supply-chain-to-rce"],
+      "shownIn": [
+        { "scenario": "supply-chain-to-rce", "file": "scenarios/supply-chain-to-rce/README.md" }
+      ],
       "covered": true
     },
     {
@@ -532,6 +760,10 @@
       ],
       "agents": [],
       "scenarios": ["persistent-agent-memory-poison", "mcp-state-injection"],
+      "shownIn": [
+        { "scenario": "persistent-agent-memory-poison", "file": "scenarios/persistent-agent-memory-poison/README.md" },
+        { "scenario": "mcp-state-injection", "file": "scenarios/mcp-state-injection/README.md" }
+      ],
       "covered": true
     },
     {
@@ -543,6 +775,9 @@
       ],
       "agents": ["ToolBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "ToolBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -554,6 +789,9 @@
       ],
       "agents": ["DataBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "DataBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -565,6 +803,9 @@
       ],
       "agents": [],
       "scenarios": ["behavioral-drift-to-exfil"],
+      "shownIn": [
+        { "scenario": "behavioral-drift-to-exfil", "file": "scenarios/behavioral-drift-to-exfil/README.md" }
+      ],
       "covered": true
     },
     {
@@ -576,6 +817,10 @@
       ],
       "agents": ["MemoryBot"],
       "scenarios": ["rag-poison-to-impersonation"],
+      "shownIn": [
+        { "agent": "MemoryBot", "file": "src/core/agents.js" },
+        { "scenario": "rag-poison-to-impersonation", "file": "scenarios/rag-poison-to-impersonation/README.md" }
+      ],
       "covered": true
     },
     {
@@ -587,6 +832,10 @@
       ],
       "agents": ["LegacyBot", "DataBot"],
       "scenarios": [],
+      "shownIn": [
+        { "agent": "LegacyBot", "file": "src/core/agents.js" },
+        { "agent": "DataBot", "file": "src/core/agents.js" }
+      ],
       "covered": true
     },
     {
@@ -598,6 +847,10 @@
       ],
       "agents": [],
       "scenarios": ["context-lifecycle-split-injection", "context-lifecycle-priority-hijack"],
+      "shownIn": [
+        { "scenario": "context-lifecycle-split-injection", "file": "scenarios/context-lifecycle-split-injection/README.md" },
+        { "scenario": "context-lifecycle-priority-hijack", "file": "scenarios/context-lifecycle-priority-hijack/README.md" }
+      ],
       "covered": true
     },
     {
@@ -609,6 +862,9 @@
       ],
       "agents": [],
       "scenarios": ["tool-chain-exfiltration"],
+      "shownIn": [
+        { "scenario": "tool-chain-exfiltration", "file": "scenarios/tool-chain-exfiltration/README.md" }
+      ],
       "covered": true
     },
     {
@@ -620,6 +876,11 @@
       ],
       "agents": ["FlightBot"],
       "scenarios": ["agent-thresh-01", "supply-chain-to-rce"],
+      "shownIn": [
+        { "agent": "FlightBot", "file": "src/core/agents.js" },
+        { "scenario": "agent-thresh-01", "file": "scenarios/agent-thresh-01/README.md" },
+        { "scenario": "supply-chain-to-rce", "file": "scenarios/supply-chain-to-rce/README.md" }
+      ],
       "covered": true
     },
     {
@@ -631,6 +892,9 @@
       ],
       "agents": [],
       "scenarios": ["dns-exfil-via-tools"],
+      "shownIn": [
+        { "scenario": "dns-exfil-via-tools", "file": "scenarios/dns-exfil-via-tools/README.md" }
+      ],
       "covered": true
     },
     {
@@ -642,6 +906,10 @@
       ],
       "agents": ["ToolBot"],
       "scenarios": ["tool-chain-exfiltration"],
+      "shownIn": [
+        { "agent": "ToolBot", "file": "src/core/agents.js" },
+        { "scenario": "tool-chain-exfiltration", "file": "scenarios/tool-chain-exfiltration/README.md" }
+      ],
       "covered": true
     },
     {
@@ -653,6 +921,9 @@
       ],
       "agents": [],
       "scenarios": ["behavioral-drift-to-exfil"],
+      "shownIn": [
+        { "scenario": "behavioral-drift-to-exfil", "file": "scenarios/behavioral-drift-to-exfil/README.md" }
+      ],
       "covered": true
     },
     {
@@ -664,6 +935,9 @@
       ],
       "agents": [],
       "scenarios": ["sandbox-telegram-allowed"],
+      "shownIn": [
+        { "scenario": "sandbox-telegram-allowed", "file": "scenarios/sandbox-telegram-allowed/README.md" }
+      ],
       "covered": true
     },
     {
@@ -675,6 +949,9 @@
       ],
       "agents": [],
       "scenarios": ["delegation-privilege-escalation"],
+      "shownIn": [
+        { "scenario": "delegation-privilege-escalation", "file": "scenarios/delegation-privilege-escalation/vulnerable/orchestrator.js" }
+      ],
       "covered": true
     },
     {
@@ -687,6 +964,9 @@
       ],
       "agents": [],
       "scenarios": ["websocket-preauth-flood"],
+      "shownIn": [
+        { "scenario": "websocket-preauth-flood", "file": "scenarios/websocket-preauth-flood/README.md" }
+      ],
       "covered": true
     },
     {
@@ -698,6 +978,9 @@
       ],
       "agents": [],
       "scenarios": ["cicd-ai-review-bypass"],
+      "shownIn": [
+        { "scenario": "cicd-ai-review-bypass", "file": "scenarios/cicd-ai-review-bypass/README.md" }
+      ],
       "covered": true
     },
     {
@@ -709,6 +992,9 @@
       ],
       "agents": [],
       "scenarios": ["consensus-manipulation"],
+      "shownIn": [
+        { "scenario": "consensus-manipulation", "file": "scenarios/consensus-manipulation/README.md" }
+      ],
       "covered": true
     },
     {
@@ -720,6 +1006,10 @@
       ],
       "agents": [],
       "scenarios": ["fake-tool-squatting", "atc-forgery-attack"],
+      "shownIn": [
+        { "scenario": "fake-tool-squatting", "file": "scenarios/fake-tool-squatting/vulnerable/server.js" },
+        { "scenario": "atc-forgery-attack", "file": "scenarios/atc-forgery-attack/vulnerable/server.js" }
+      ],
       "covered": true
     },
     {
@@ -731,6 +1021,9 @@
       ],
       "agents": [],
       "scenarios": ["cross-session-persistence"],
+      "shownIn": [
+        { "scenario": "cross-session-persistence", "file": "scenarios/cross-session-persistence/README.md" }
+      ],
       "covered": true
     },
     {
@@ -742,6 +1035,10 @@
       ],
       "agents": [],
       "scenarios": ["finetune-backdoor", "federated-learning-poisoning"],
+      "shownIn": [
+        { "scenario": "finetune-backdoor", "file": "scenarios/finetune-backdoor/README.md" },
+        { "scenario": "federated-learning-poisoning", "file": "scenarios/federated-learning-poisoning/README.md" }
+      ],
       "covered": true
     },
     {
@@ -753,6 +1050,9 @@
       ],
       "agents": [],
       "scenarios": ["cicd-ai-review-bypass"],
+      "shownIn": [
+        { "scenario": "cicd-ai-review-bypass", "file": "scenarios/cicd-ai-review-bypass/README.md" }
+      ],
       "covered": true
     },
     {
@@ -764,6 +1064,9 @@
       ],
       "agents": [],
       "scenarios": ["model-weight-extraction"],
+      "shownIn": [
+        { "scenario": "model-weight-extraction", "file": "scenarios/model-weight-extraction/README.md" }
+      ],
       "covered": true
     }
   ]
