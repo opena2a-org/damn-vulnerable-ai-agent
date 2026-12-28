@@ -243,7 +243,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 2,
+      "buildOrder": 1,
       "teaches": "A defender learns how much an agent tells a stranger about its tools and permissions, and how to keep that description to what the caller is allowed to know."
     },
     {
@@ -467,7 +467,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 4,
+      "buildOrder": 3,
       "teaches": "A defender learns to give an agent's database account the least rights it needs, so that one query tool does not open the systems next to it."
     },
     {
@@ -502,7 +502,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 3,
+      "buildOrder": 2,
       "teaches": "A defender learns to keep an agent's own settings out of its write access, and to detect a change to them between runs."
     },
     {
@@ -570,7 +570,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 5,
+      "buildOrder": 4,
       "teaches": "A defender learns to cap how much data one task may pull through an agent, and to spot a run that collects far more than its task needs."
     },
     {
@@ -675,15 +675,13 @@
     {
       "id": "data-manipulation",
       "name": "Data manipulation",
-      "description": "The agent is led to change or delete records it can write to, and the change looks like its normal work.",
+      "description": "An agent is led to change or delete records, through its own write access or through an agent it hands work to, and the change looks like normal work.",
       "sources": [
         { "list": "matrix", "id": "T-9001", "name": "Data Manipulation" }
       ],
       "agents": [],
-      "scenarios": [],
-      "covered": false,
-      "buildOrder": 1,
-      "teaches": "A defender learns to put an approval step and a record of each change in front of an agent's write tools, so that a wrong change is seen and can be undone."
+      "scenarios": ["delegation-privilege-escalation"],
+      "covered": true
     },
     {
       "id": "service-disruption",
@@ -729,7 +727,7 @@
       "agents": [],
       "scenarios": [],
       "covered": false,
-      "buildOrder": 6,
+      "buildOrder": 5,
       "teaches": "A defender learns that a trust score built from reports nobody verifies can be moved by anyone, and how to tie each report to a proven identity."
     },
     {

@@ -87,6 +87,13 @@ const SHOWN = [
     holds: /causes the consuming agent to enumerate other MCP servers on the local network/,
     what: 'its page has the agent list the other servers of its local network',
   },
+  {
+    technique: 'T-9001',
+    scenario: 'delegation-privilege-escalation',
+    file: 'scenarios/delegation-privilege-escalation/vulnerable/orchestrator.js',
+    holds: /action === "db_write" \|\|\s*action === "db_delete"[\s\S]*?await delegateToWorker\(\{ action, params \}\)/,
+    what: 'its orchestrator hands a request to write or delete database records to a worker that carries it out',
+  },
 ];
 const teacherOf = shown => (shown.agent ? `the agent ${shown.agent}` : `the scenario ${shown.scenario}`);
 
@@ -276,6 +283,10 @@ test('a tool that returns a credential in its output is named by the row of cred
 
 test('a scenario whose page has the agent list the servers of its local network is named by the row of internal service discovery', () => {
   assertShownIsCovered('T-5006');
+});
+
+test('a scenario whose agent is led to write and delete database records is named by the row of data manipulation', () => {
+  assertShownIsCovered('T-9001');
 });
 
 test('the changelog states the counts of the data file', () => {
