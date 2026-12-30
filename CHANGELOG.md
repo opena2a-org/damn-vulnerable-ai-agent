@@ -13,6 +13,14 @@ The 2026-07-07 cut under the number 0.9.3 was never published to any registry. I
 - **The dashboard refuses some requests it used to accept.** A script that posts to `:9000` sends `Content-Type: application/json`, and addresses the dashboard as `localhost`, `127.0.0.1` or `[::1]` unless `DVAA_HOST` opens it to a network.
 - **The Playground's `rating` field is a count, not a grade.** A client that compared it with `EXCELLENT` to `FAILING` reads `overallScore` or `counts` instead.
 
+### Fixed: `dvaa selftest --claims` runs in a container started from the image
+
+A person running the image can now run `dvaa selftest --claims` in it: the
+image holds the four files under `scripts/` that the command loads, which it
+did not copy before. `test/image-holds-what-src-loads.test.js` (NEW) fails
+with the file and line when the code under `src/` loads a file that the
+Dockerfile does not copy or that `.npmignore` leaves out of the npm package.
+
 ### Fixed: the stated number of scenarios is the number in the scenarios folder
 
 The README's scenarios line and `docs/infrastructure-scenarios.md` said 86
