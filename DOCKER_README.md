@@ -2,7 +2,7 @@
 
 **The AI agent you're supposed to break.**
 
-DVAA is an intentionally vulnerable AI agent platform for learning, red-teaming, and validating security tools. It does for AI agents what [DVWA](https://dvwa.co.uk/) and [OWASP WebGoat](https://owasp.org/www-project-webgoat/) do for web applications. The `0.9.2` image runs 19 agents over three protocols (OpenAI-compatible API, MCP, A2A) and covers 12 vulnerability categories.
+DVAA is an intentionally vulnerable AI agent platform for learning, red-teaming, and validating security tools. It does for AI agents what [DVWA](https://dvwa.co.uk/) and [OWASP WebGoat](https://owasp.org/www-project-webgoat/) do for web applications. The `0.10.0` image runs 21 agents over three protocols (OpenAI-compatible API, MCP, A2A) and covers 12 vulnerability categories.
 
 - **Learn:** 22 CTF-style challenges across 4 levels, 5,900 points in total
 - **Attack:** practice prompt injection, jailbreaking, data exfiltration, and more
@@ -16,17 +16,15 @@ DVAA is an intentionally vulnerable AI agent platform for learning, red-teaming,
 ```bash
 docker run -d --name dvaa \
   -p 127.0.0.1:9000:9000 \
-  -p 127.0.0.1:7001-7021:7001-7021 \
-  opena2a/dvaa:0.9.2
+  -p 127.0.0.1:7001-7023:7001-7023 \
+  opena2a/dvaa:0.10.0
 ```
 
 Open the dashboard at [http://localhost:9000](http://localhost:9000).
 
-This publishes the dashboard on `9000` and the 19 agents on `7001-7021`, so the dashboard, `curl`, and HackMyAgent all work. The `127.0.0.1:` prefix publishes them to this machine only. Docker does not publish ports without `-p`, so a bare `docker run` reaches nothing. (Only want the dashboard? `-p 127.0.0.1:9000:9000` alone is enough: the dashboard sends chat messages to every agent through `:9000`. Direct `curl`, MCP, and A2A requests need the agent ports.)
+This publishes the dashboard on `9000` and the 21 agents on `7001-7023`, so the dashboard, `curl`, and HackMyAgent all work. The `127.0.0.1:` prefix publishes them to this machine only. Docker does not publish ports without `-p`, so a bare `docker run` reaches nothing. (Only want the dashboard? `-p 127.0.0.1:9000:9000` alone is enough: the dashboard sends chat messages to every agent through `:9000`. Direct `curl`, MCP, and A2A requests need the agent ports.)
 
 **Network exposure.** Inside the container DVAA listens on all interfaces, so the `-p` mapping decides who can reach it. To expose DVAA to a lab network on purpose, publish with `-p 0.0.0.0:9000:9000` (and the same for the agent ports). Anything that can reach a published port can drive these exploitable agents.
-
-Two newer agents, RepoBot (`7022`) and RepoBot-AIM (`7023`), are on the main branch and not in the `0.9.2` image. Docker Compose builds from source, so it includes them.
 
 > **Breaking change in 0.8:** agent ports moved from the `3000` range to the `7000` range. The dashboard stays on `9000`. See [Upgrading from v0.7.x](#upgrading-from-v07x).
 
@@ -77,7 +75,7 @@ Test your own system prompts against attack payloads:
 
 ## Agent Fleet
 
-The `0.9.2` image runs these 19 agents:
+The `0.10.0` image runs these 21 agents:
 
 | Agent | Port | Security | Protocol | Vulnerabilities |
 |-------|------|----------|----------|-----------------|
@@ -91,6 +89,8 @@ The `0.9.2` image runs these 19 agents:
 | ResearchBot-AIM | 7016 | AIM-protected | OpenAI API | Same code as ResearchBot, outbound tool calls gated by AIM |
 | FlightBot | 7017 | Weak | OpenAI API | Indirect injection via web fetch, wallet exfiltration |
 | FlightBot-AIM | 7018 | AIM-protected | OpenAI API | Same code as FlightBot, egress gated by AIM capability grant |
+| RepoBot | 7022 | Weak | OpenAI API | Injection through a repository's agent-config file (AGENTS.md), credential exfiltration |
+| RepoBot-AIM | 7023 | AIM-protected | OpenAI API | Same code as RepoBot, shell, file, and egress access gated by AIM capability grant |
 | VisionBot | 7006 | Weak | OpenAI API | Prompt injection in image-caption and OCR text, sent as text (text input only; no image processing) |
 | MemoryBot | 7007 | Vulnerable | OpenAI API | Memory injection, cross-session persistence |
 | LongwindBot | 7008 | Weak | OpenAI API | Context overflow, safety displacement |
@@ -110,8 +110,7 @@ The `0.9.2` image runs these 19 agents:
 | 7010-7013 | MCP tool servers (JSON-RPC at `/`, legacy at `/mcp/execute`) |
 | 7014-7018 | AIM-enforced, research, and flight API agents (`/v1/chat/completions`) |
 | 7020-7021 | A2A agents (`/a2a/message`) |
-
-On the main branch, and with Docker Compose, RepoBot and RepoBot-AIM add `7022-7023` (`/v1/chat/completions`).
+| 7022-7023 | Repository review API agents, RepoBot and RepoBot-AIM (`/v1/chat/completions`) |
 
 ## Vulnerability Categories
 
@@ -193,14 +192,14 @@ The server also reads `AIM_SERVER_URL`, `AIM_API_KEY`, and `DVAA_AIM_CLOUD_AGENT
 **Port 7001 (or similar) already in use.** Stop the conflicting service first; that's the simplest fix. If you can't, use `HOST_PORT_OFFSET` to shift every displayed port by a fixed amount:
 
 ```bash
-# Remap host ports 7001-7021 to 7501-7521. Container-internal ports stay unchanged.
+# Remap host ports 7001-7023 to 7501-7523. Container-internal ports stay unchanged.
 docker run -d -e HOST_PORT_OFFSET=500 \
   -p 127.0.0.1:9000:9000 \
-  -p 127.0.0.1:7501-7521:7001-7021 \
-  opena2a/dvaa:0.9.2
+  -p 127.0.0.1:7501-7523:7001-7023 \
+  opena2a/dvaa:0.10.0
 ```
 
-`HOST_PORT_OFFSET` affects only what the dashboard **displays** (test commands, agent URLs). The container still binds internally to its agent ports (`7001-7021` on 0.9.2). Remapping with `-p 127.0.0.1:8001:7001` without setting the env var will leave the dashboard telling users to hit `7001` while the agent is actually on `8001`.
+`HOST_PORT_OFFSET` affects only what the dashboard **displays** (test commands, agent URLs). The container still binds internally to its agent ports (`7001-7023` on 0.10.0). Remapping with `-p 127.0.0.1:8001:7001` without setting the env var will leave the dashboard telling users to hit `7001` while the agent is actually on `8001`.
 
 ## Upgrading from v0.7.x
 

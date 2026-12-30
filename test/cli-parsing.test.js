@@ -309,7 +309,11 @@ test('the health hint names the image tag and the port range of the README', () 
   const hintPublishes = [...DOCKER_RUN_HINT.matchAll(/-p\s+(\S+)/g)].map(m => m[1]);
   assert.equal(hintImage, readme.image);
   assert.deepEqual(hintPublishes, readme.publishes);
-  assert.doesNotMatch(DOCKER_RUN_HINT, /:latest\b|7022|7023/);
+  assert.doesNotMatch(DOCKER_RUN_HINT, /:latest\b/);
+
+  const ports = getAllAgents().map(a => a.port);
+  const range = `${Math.min(...ports)}-${Math.max(...ports)}`;
+  assert.ok(hintPublishes.includes(`127.0.0.1:${range}:${range}`), `the hint publishes every agent port, ${range}: ${DOCKER_RUN_HINT}`);
 });
 
 test('dvaa health with no dashboard prints the docker hint, on loopback', () => {
@@ -317,8 +321,8 @@ test('dvaa health with no dashboard prints the docker hint, on loopback', () => 
   if (r.status === 0) return; // a dashboard is up on :9000; the hint is not printed
   assert.equal(r.status, 1, show(r));
   assert.ok(r.stderr.includes(`or with Docker: ${DOCKER_RUN_HINT}\n`), show(r));
-  assert.match(r.stderr, /docker run --rm -p 127\.0\.0\.1:9000:9000 -p 127\.0\.0\.1:7001-7021:7001-7021 opena2a\/dvaa:0\.9\.2\n/, show(r));
-  assert.doesNotMatch(r.stderr, /0\.8\.0|dvaa:latest|7023/, show(r));
+  assert.match(r.stderr, /docker run --rm -p 127\.0\.0\.1:9000:9000 -p 127\.0\.0\.1:7001-7023:7001-7023 opena2a\/dvaa:0\.10\.0\n/, show(r));
+  assert.doesNotMatch(r.stderr, /0\.8\.0|0\.9\.2|dvaa:latest/, show(r));
 });
 
 test('the CLI table in docs/cli.md lists dvaa chat', () => {

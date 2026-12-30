@@ -13,7 +13,7 @@
 DVAA is an intentionally vulnerable AI agent platform, the [DVWA](https://dvwa.co.uk/) of AI agents: attack agents on your own machine to train in agent security, red-team, or validate security tools.
 
 ```bash
-docker run -p 127.0.0.1:9000:9000 -p 127.0.0.1:7001-7021:7001-7021 opena2a/dvaa:0.9.2
+docker run -p 127.0.0.1:9000:9000 -p 127.0.0.1:7001-7023:7001-7023 opena2a/dvaa:0.10.0
 open http://localhost:9000
 ```
 
