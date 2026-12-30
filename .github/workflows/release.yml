@@ -25,6 +25,20 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Stops the run when the tag and package.json disagree. The publishing job
+      # needs this one, so nothing is published under a wrong version. The same
+      # step stands in release.yml and docker-publish.yml, and
+      # test/image-check-and-tag-version.test.js runs this block as written.
+      - name: The tag is v and the version in package.json
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME:-}"
+          version="$(jq -er .version package.json)"
+          if [ "$tag" != "v$version" ]; then
+            echo "::error::The tag is '$tag' and the version in package.json is '$version': the tag must be 'v$version'"
+            exit 1
+          fi
+          echo "The tag $tag is the version in package.json"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24

@@ -13,6 +13,26 @@ The 2026-07-07 cut under the number 0.9.3 was never published to any registry. I
 - **The dashboard refuses some requests it used to accept.** A script that posts to `:9000` sends `Content-Type: application/json`, and addresses the dashboard as `localhost`, `127.0.0.1` or `[::1]` unless `DVAA_HOST` opens it to a network.
 - **The Playground's `rating` field is a count, not a grade.** A client that compared it with `EXCELLENT` to `FAILING` reads `overallScore` or `counts` instead.
 
+### Added: a pull request builds and starts the image, and a tag that differs from package.json publishes nothing
+
+A person who opens a pull request that changes what goes into the image can
+now rely on the image being built and started before the change is merged. A
+person who pushes a `v*` tag can rely on nothing being published, to npm or
+as an image, when the tag is not `v` and the version in `package.json`.
+
+- `.github/workflows/image-check.yml` (NEW) builds the image for `linux/amd64`
+  and `linux/arm64` with the actions and settings of the publish build, and
+  publishes nothing. It then starts the image for the runner's own platform.
+- The check fails unless `dvaa selftest --claims` exits 0, `/health` answers
+  on ports 9000, 7001 and 7023, `--version` prints the version in
+  `package.json`, the container runs as `node`, the scanner's check list is in
+  the image and the container becomes healthy.
+- `release.yml` and `docker-publish.yml` compare the tag with `package.json`
+  right after checkout, before the tests. The error names both values.
+- Tests: `test/image-check-and-tag-version.test.js` (NEW) runs the tag step of
+  both files as written, and fails when the check builds with another action,
+  platform or setting than the publish build, or could publish.
+
 ### Fixed: `dvaa selftest --claims` runs in a container started from the image
 
 A person running the image can now run `dvaa selftest --claims` in it: the
