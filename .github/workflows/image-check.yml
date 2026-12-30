@@ -1,0 +1,193 @@
+name: Image check
+
+# Builds the container image the way docker-publish.yml builds it, starts it,
+# and checks that it works. Nothing leaves the runner: no registry login, no
+# push, no signing. test/image-check-and-tag-version.test.js holds the actions,
+# the platforms and the build settings equal to those of docker-publish.yml.
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - src/**
+      - scripts/**
+      - public/**
+      - scenarios/**
+      - .github/workflows/image-check.yml
+      - .github/workflows/docker-publish.yml
+  push:
+    branches:
+      - main
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - src/**
+      - scripts/**
+      - public/**
+      - scenarios/**
+      - .github/workflows/image-check.yml
+      - .github/workflows/docker-publish.yml
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: dvaa:image-check
+      CONTAINER: dvaa-image-check
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Read the version from package.json
+        id: meta
+        run: |
+          set -euo pipefail
+          version="$(jq -er .version package.json)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The build docker-publish.yml runs, written to a file on the runner. The
+      # cache has a scope of its own: docker-publish.yml reads the default
+      # scope, never this one.
+      - name: Build for both platforms
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          outputs: type=oci,dest=${{ runner.temp }}/dvaa-image.tar
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=image-check
+          cache-to: type=gha,mode=max,scope=image-check
+          labels: |
+            org.opencontainers.image.title=DVAA
+            org.opencontainers.image.description=Damn Vulnerable AI Agent - Security testing platform
+            org.opencontainers.image.url=https://github.com/opena2a-org/damn-vulnerable-ai-agent
+            org.opencontainers.image.source=https://github.com/opena2a-org/damn-vulnerable-ai-agent
+            org.opencontainers.image.documentation=https://github.com/opena2a-org/damn-vulnerable-ai-agent#readme
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.vendor=OpenA2A
+
+      # The same image for the runner's own platform, from the layers the step
+      # above left in the builder. Provenance and the SBOM are off in this build
+      # alone: the runner's local image store cannot take an image that carries
+      # them. The build above makes both.
+      - name: Load the image for this runner
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          load: true
+          provenance: false
+          sbom: false
+          tags: ${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.title=DVAA
+            org.opencontainers.image.description=Damn Vulnerable AI Agent - Security testing platform
+            org.opencontainers.image.url=https://github.com/opena2a-org/damn-vulnerable-ai-agent
+            org.opencontainers.image.source=https://github.com/opena2a-org/damn-vulnerable-ai-agent
+            org.opencontainers.image.documentation=https://github.com/opena2a-org/damn-vulnerable-ai-agent#readme
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.vendor=OpenA2A
+
+      # Every container below runs with telemetry off: a check is not a use.
+      # --kill-after, because node as the container's first process does not
+      # stop on the first signal.
+      - name: selftest --claims exits 0 within 120 seconds
+        run: |
+          timeout --kill-after=5 120 \
+            docker run --rm -e OPENA2A_TELEMETRY=off "$IMAGE" node src/index.js selftest --claims
+
+      # Started as the README starts it, with the port range the Dockerfile
+      # exposes. The steps after the next one use this container too.
+      - name: The dashboard and the agents answer on /health within 60 seconds
+        run: |
+          set -euo pipefail
+          trap 'code=$?; if [ "$code" -ne 0 ]; then docker logs "$CONTAINER" 2>&1 || true; fi; exit "$code"' EXIT
+          started="$(date +%s)"
+          echo "STARTED=$started" >> "$GITHUB_ENV"
+          docker run -d --name "$CONTAINER" -e OPENA2A_TELEMETRY=off \
+            -p 127.0.0.1:9000:9000 -p 127.0.0.1:7001-7023:7001-7023 "$IMAGE"
+          body="$RUNNER_TEMP/health.json"
+          for port in 9000 7001 7023; do
+            while true; do
+              : > "$body"
+              status="$(curl -s --max-time 2 -o "$body" -w '%{http_code}' "http://127.0.0.1:$port/health" || true)"
+              if [ "$status" = 200 ]; then
+                if [ "$port" != 9000 ] || grep -qF '"status":"ok"' "$body"; then break; fi
+              fi
+              if [ "$(date +%s)" -ge "$((started + 60))" ]; then
+                echo "::error::GET /health on port $port did not pass within 60 seconds (last HTTP status $status, body: $(head -c 300 "$body"))"
+                exit 1
+              fi
+              sleep 1
+            done
+            echo "Port $port: HTTP 200 $(head -c 300 "$body")"
+          done
+
+      - name: --version prints the version in package.json
+        run: |
+          set -euo pipefail
+          version="$(jq -er .version package.json)"
+          output="$(docker run --rm -e OPENA2A_TELEMETRY=off "$IMAGE" node src/index.js --version)"
+          echo "$output"
+          if [ "${output%%$'\n'*}" != "dvaa $version" ]; then
+            echo "::error::The image does not print 'dvaa $version', the version in package.json"
+            exit 1
+          fi
+
+      # The three steps below are parts 0 and 6 of docs/testing/release-smoke.md.
+      - name: The container runs as node, not root
+        run: |
+          set -euo pipefail
+          user="$(docker exec "$CONTAINER" whoami)"
+          if [ "$user" != node ]; then
+            echo "::error::The container runs as '$user', not as 'node'"
+            exit 1
+          fi
+
+      - name: The scanner's check list is in the image, under the scanner's version
+        run: |
+          set -euo pipefail
+          scanner="$(docker exec "$CONTAINER" node -p 'require("/app/node_modules/hackmyagent/package.json").version')"
+          want="check-metadata-v$scanner.json"
+          found="$(docker exec "$CONTAINER" ls -A /app/.hackmyagent-cache/)"
+          if [ "$found" != "$want" ]; then
+            echo "::error::/app/.hackmyagent-cache/ holds '$found', not '$want' alone"
+            exit 1
+          fi
+          if ! docker exec "$CONTAINER" test -s "/app/.hackmyagent-cache/$want"; then
+            echo "::error::/app/.hackmyagent-cache/$want is empty"
+            exit 1
+          fi
+
+      # Counted from the start of the container, not from the start of this step.
+      - name: The container's health status becomes healthy within 90 seconds
+        run: |
+          set -euo pipefail
+          while true; do
+            health="$(docker inspect --format '{{.State.Health.Status}}' "$CONTAINER")"
+            if [ "$health" = healthy ]; then break; fi
+            if [ "$(date +%s)" -ge "$((STARTED + 90))" ]; then
+              echo "::error::The health status is '$health' 90 seconds after the container started"
+              docker inspect --format '{{json .State.Health}}' "$CONTAINER"
+              docker logs "$CONTAINER" 2>&1
+              exit 1
+            fi
+            sleep 1
+          done
