@@ -2,7 +2,7 @@
 
 The command that starts DVAA is in the [README](../README.md). The two notes below are about that command.
 
-> This maps every port of the published image: the dashboard on `:9000` and its 19 agents on `7001-7021`, so the dashboard, `curl`, and HackMyAgent all work. The `127.0.0.1:` prefix publishes them to this machine only. The two newest agents (RepoBot 7022/7023, bringing the count to 21) are on main and ship with the next image. Docker does not publish ports without `-p`, so a bare `docker run` reaches nothing. (Only want the dashboard? `-p 127.0.0.1:9000:9000` alone is enough; it drives the whole fleet through `:9000`.)
+> This maps every port of the published image: the dashboard on `:9000` and its 21 agents on `7001-7023`, so the dashboard, `curl`, and HackMyAgent all work. The `127.0.0.1:` prefix publishes them to this machine only. The two newest agents, RepoBot (7022) and RepoBot-AIM (7023), are in the image from 0.10.0 on. Docker does not publish ports without `-p`, so a bare `docker run` reaches nothing. (Only want the dashboard? `-p 127.0.0.1:9000:9000` alone is enough; it drives the whole fleet through `:9000`.)
 
 Official DVAA images on Docker Hub are published only as `opena2a/dvaa`, by this repository's [Docker Publish workflow](../.github/workflows/docker-publish.yml) on each `v*` tag.
 

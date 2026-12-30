@@ -192,7 +192,13 @@ test('planted fault: a wrong port, level or name, and an agent the image does no
   assert.equal(withRow(row.with(3, 'Weak')).length, 1);
   assert.match(withRow(row.with(0, 'SafeBot')).join('\n'), /^SafeBot is not an agent of the registry/);
   const newest = getAllAgents().find(a => a.name === 'RepoBot');
-  assert.match(withRow([newest.name, newest.port, newest.protocol.toUpperCase(), securityLabel(newest), newest.description]).join('\n'),
+  const newestRow = `| ${[newest.name, newest.port, newest.protocol.toUpperCase(), securityLabel(newest), newest.description].join(' | ')} |`;
+  const withNewest = plant(README, line, newestRow);
+  assert.doesNotMatch(agentProblems(withNewest).join('\n'), /does not map the port/);
+  // A start command whose range ends one port before the agent's.
+  const [range, first] = README.match(/(?<=^docker run .* -p 127\.0\.0\.1:)(\d+)-\d+:\d+-\d+(?= )/m);
+  const short = `${first}-${newest.port - 1}`;
+  assert.match(agentProblems(plant(withNewest, range, `${short}:${short}`)).join('\n'),
     /^the start command does not map the port of RepoBot$/m);
 });
 
