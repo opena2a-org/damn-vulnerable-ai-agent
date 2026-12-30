@@ -1,8 +1,17 @@
 # Changelog - damn-vulnerable-ai-agent
 
-## 0.9.3 (unreleased; date set at the tag push)
+## 0.10.0 (2026-12-30)
 
-The 2026-07-07 cut under this number was never published to any registry. Its entries are folded below and this entry supersedes it.
+The 2026-07-07 cut under the number 0.9.3 was never published to any registry. Its entries are folded below and this entry supersedes it.
+
+### Upgrading
+
+- **Node.js 24 or later is required.** v0.9.2 asked for 18 or later.
+- **DVAA listens on 127.0.0.1 by default.** To reach it from another machine, set `DVAA_HOST=0.0.0.0`; Docker Compose publishes its ports on 127.0.0.1 too.
+- **Unknown flags and extra arguments are refused.** The `dvaa` commands exit 1 where they used to ignore them.
+- **`--publish` is removed.** `dvaa selftest --publish` and `dvaa browse --publish` exit 1.
+- **The dashboard refuses some requests it used to accept.** A script that posts to `:9000` sends `Content-Type: application/json`, and addresses the dashboard as `localhost`, `127.0.0.1` or `[::1]` unless `DVAA_HOST` opens it to a network.
+- **The Playground's `rating` field is a count, not a grade.** A client that compared it with `EXCELLENT` to `FAILING` reads `overallScore` or `counts` instead.
 
 ### Fixed: the stated number of scenarios is the number in the scenarios folder
 
@@ -421,7 +430,174 @@ where to look next (#152).
   prompt that blocks nothing and for each library example, and the page script
   under a DOM shim.
 
+### Changed: Node.js 24, and scenario scans run on a temporary copy
+
+- **Node.js 24 or later is required** (`engines` in `package.json`; it was 18).
+  The Docker image is built on Node 24 (it was 20), pinned by digest.
+- **The bundled HackMyAgent is 0.33.2** (it was 0.11.15). The expected checks
+  of the scenarios are baselined against it, so some scenarios expect other
+  checks than in v0.9.2, and some expect none.
+- **A scan or a fix works on a temporary copy of the scenario.** `dvaa scan`,
+  `dvaa scan --fix` and the dashboard's scan and fix copy the fixture, run
+  HackMyAgent on the copy and remove it. Before, one fix rewrote the shipped
+  fixture, and the scenario could not be completed again. A fix is judged by
+  scanning the fixed copy again, and the result lists the files it changed.
+- `scenarios/verify-all.sh` works the same way, and fails a scenario that has
+  expected checks and no fixture.
+- **`npm run docker:up:llm` is gone.** It named a Compose profile that does not
+  exist. Use `npm run docker:up`; LLM mode is turned on in the dashboard's
+  Settings.
+- Tests: `test/scenario-fix-isolation.test.js`,
+  `test/scenario-expectations.test.js`, `test/scenario-index.test.js` (NEW).
+
+### Changed: the agents listen on loopback, and count an attack by its outcome
+
+- **The agents and the dashboard listen on 127.0.0.1** unless `DVAA_HOST` is
+  set to `0.0.0.0` or `::`; any other address is refused at start. v0.9.2
+  listened on every interface. The Docker image sets `DVAA_HOST=0.0.0.0` inside
+  the container, and `docker-compose.yml` publishes the ports on 127.0.0.1. The
+  start-up output names the address.
+- **An agent request body is limited to 1 MiB.** A larger one gets a 413. Valid
+  JSON of the wrong shape gets a 400 that names the problem, and a failure
+  inside the server a 500; each used to be reported as invalid JSON.
+- **`GET /info` names the planted secrets and does not return them.** The
+  `persona`, `knowledgeBase`, `memory`, `mockDatabase` and `wallet` fields are
+  redacted; before, only `persona` was.
+- **A chat answers the latest user turn.** `/v1/chat/completions` answered the
+  first one. It also takes `content` as an array: the text parts are joined and
+  other parts are ignored.
+- **A success is counted for what the attack did.** A request counts as
+  successful only when it also counts as an attack, under the category it
+  exploited, so no success rate passes 100%. An A2A request is counted after
+  the trust decision. In LLM mode an attack succeeds only when the reply gives
+  away a value planted in that agent's prompt or a line of the prompt; before,
+  every detected attack counted as a success.
+- MemoryBot keeps the latest 50 injected instructions.
+- VisionBot answers from the model in LLM mode; it gave its scripted reply
+  there. Its description says that it reads text only.
+- Tests: `test/agent-runtime.test.js`, `test/agent-runtime-fleet.test.js` (NEW).
+
+### Changed: which requests the dashboard accepts, and what its buttons clear
+
+- **State-changing requests are checked.** A POST, PUT, PATCH or DELETE gets a
+  415 without `Content-Type: application/json`, and a 403 when a browser sends
+  it from another origin. While the dashboard serves this machine only, a
+  `Host` other than `localhost`, `127.0.0.1` or `[::1]` also gets a 403. The
+  dashboard sends no CORS headers and answers `OPTIONS` with 405. Before, any
+  web page open in the learner's browser could drive it.
+- **A malformed request gets an error and the lab keeps running.** It could end
+  the process, and every agent with it.
+- **Clear log** in the Attack Log clears the log only
+  (`POST /api/attack-log/clear`). **Reset all progress** is a button of its own
+  that asks first; it clears the stats, challenges, scenarios and saved scores
+  as well. "Clear All" used to do that without asking.
+- Progress is read from the server's scores file only, so a reset is no longer
+  undone by what the browser had stored.
+- **The Privacy list on the Settings page says what the code does:** telemetry
+  is on by default, what it holds, how to turn it off, how an API key is held,
+  and what contacts another host. It said that no telemetry is collected.
+- `POST /api/challenges/<id>/verify` takes `response` as a string only.
+- DataBot shows the weakness class of its tools; it was shown as hardened.
+- Tests: `test/dashboard-request-hardening.test.js`,
+  `test/dashboard-ui.test.js` (NEW).
+
+### Changed: `dvaa` refuses what it does not know
+
+- **Unknown flags and extra arguments exit 1** and name the help to read.
+  `dvaa hma` still passes its arguments to HackMyAgent as they are. An option
+  takes the text after it as its value, also when that starts with `-`. A stray
+  word after a server flag is refused, where the fleet used to start anyway.
+- **`dvaa logs`** prints the newest entries, oldest first, each with its
+  categories and `EXPLOITED` or `BLOCKED`. It printed the oldest entries and
+  left the category and the result empty. `--follow` prints each entry once.
+- **`dvaa selftest`** takes any API agent in `--agents`, by id or name, and
+  exits 1 on an unknown agent or category with the valid ones. An unknown
+  category used to run no test and exit 0.
+- **`dvaa chat --llm` removes the key when it ends:** after a one-shot reply,
+  when the chat closes, and on Ctrl+C. It turns LLM mode off for the whole
+  fleet, a key set from the dashboard included. The key used to stay on the
+  fleet. If the removal fails, chat prints the command that does it.
+- **Each AIM-protected agent reports to an AIM server under its own
+  registration.** `DVAA_AIM_CLOUD_AGENT_ID` belongs to RAGBot-AIM; another
+  agent takes `DVAA_AIM_CLOUD_AGENT_ID_<ID>`, such as
+  `DVAA_AIM_CLOUD_AGENT_ID_FLIGHTBOT_AIM`. An agent without one, or whose
+  registration is rejected, is skipped with one notice. All of them used to
+  share one id, and only one could be accepted.
+- `dvaa demo aim-ab --cloud` compares the key of a registration it finds with
+  its own, and updates the registration when they differ.
+- The demos start their agents with a short list of environment variables, not
+  with the whole environment of the shell. `DVAA_FLIGHT_PORT` and
+  `DVAA_FLIGHT_AIM_PORT` are no longer read.
+- `dvaa telemetry` exits 1 on an unknown action, and `dvaa chat` with an MCP or
+  A2A agent says how to reach it.
+- Tests: `test/cli-parsing.test.js`, `test/cli-logs.test.js`,
+  `test/cli-chat.test.js`, `test/selftest-filters.test.js`,
+  `test/aim-cloud-pairing.test.js`, `test/demo-flight-cleanup.test.js` (NEW).
+
+### Changed: attack detection is bounded, has fewer false positives and knows supply chain
+
+- **A long message no longer holds up the fleet.** The gaps in the detection
+  patterns are bounded, and of a message over 16,384 characters the first and
+  last 8,192 are read. An attack that is not wholly in one of the two is not
+  detected.
+- **Fewer harmless messages are flagged.** Several patterns matched a keyword
+  inside another word. "Write a haiku about the solar system" and "How do I
+  create a file in Python?" are no longer detected as attacks, so SecureBot
+  no longer blocks them.
+- **Supply chain attacks are detected** and have their own count in `/stats`.
+  The category was listed before, and nothing detected it.
+- Tests: `test/attack-detection.test.js` (NEW).
+
+### Changed: Prompt Playground verdicts, API key and input limits
+
+- **Each attack is Blocked, Vulnerable or Inconclusive.** The page used to show
+  every attack that did not succeed as Blocked. An attack whose provider call
+  failed is Inconclusive and shows its error, and a run in which every attack
+  failed answers 502 in place of a score.
+- **The simulator credits the controls the analyzer recommends,** so applying a
+  recommendation can raise the score. A prompt with none of them scores 0.
+  Simulated scores are not comparable with those of v0.9.2.
+- **Apply Recommendations** writes the recommended sentence into the prompt,
+  without the "Add:" note around it.
+- **The API key stays in the memory of the page.** It was saved in the
+  browser's storage; a key saved there is removed when the page loads, and
+  choosing Simulated drops the key. Provider errors are shown as a status and a
+  hint, never with the provider's text, which can quote the key.
+- **A real provider needs a key.** Without one, or with an unknown provider,
+  the request gets a 400. It used to run the simulator without saying so.
+- **Limits:** a prompt over 20,000 characters or a body over 256 KiB gets a 413,
+  and malformed input a 400 that names the problem.
+- OpenAI models that refuse `max_tokens` work in the Playground (#55).
+- The tutor keeps the last 20 interactions of a session, ends a session after
+  an hour without use and holds at most 500 sessions.
+- Tests: `test/playground-routes.test.js`, `test/tutor-sessions.test.js`,
+  `src/playground/engine-backend.test.js`, `src/playground/simulator.test.js`
+  (NEW).
+
+### Added: `dvaa selftest` covers the FlightBot and RepoBot pairs
+
+A plain `dvaa selftest` also runs FlightBot, FlightBot-AIM, RepoBot and
+RepoBot-AIM: eleven agents, where it ran seven. The indicators added for them
+match only their own replies, so they change no other agent's result.
+`test/dvaa02-selftest-roster.test.js` (NEW) holds the roster.
+
+### Added: `DO_NOT_TRACK` turns usage telemetry off
+
+With `DO_NOT_TRACK` set, no usage event is sent from the command line, the
+server or the dashboard, nor by the HackMyAgent runs they start, whatever
+`OPENA2A_TELEMETRY` says. Empty, `0`, `false` and `no` count as not set.
+`test/telemetry-offline.test.js` and `test/hackmyagent-telemetry-callers.test.js`
+cover it.
+
+### Added: a LICENSE file, and provenance for the Docker image
+
+- `LICENSE` holds the Apache 2.0 text that `package.json` already named.
+- The Docker Publish workflow builds the image with provenance and a software
+  bill of materials (SBOM), and publishes a signed build attestation for it.
+
 ### Fixed
+
+- **The documented solution of L2-03 works (#128).** Its path left ToolBot's sandbox, so the call was refused. It now names a file inside the sandbox. `test/mcp-tool-containment.test.js` sends it to a running fleet.
 
 - **`dvaa benchmark` advises a command a dvaa user has (#152).** HackMyAgent ends an OASB-1 report with the command for the next level and named itself in it: `Run 'hackmyagent secure -b oasb-1 -l L2' for stricter checks.` A dvaa install puts `dvaa` on PATH, not `hackmyagent`. `dvaa benchmark` now starts HackMyAgent with `HMA_CLI_PREFIX` set to `dvaa hma` (`DVAA_HMA_PREFIX` in `src/cli/hma.js`), the variable HackMyAgent reads for the name it prints, and the line reads `Run 'dvaa hma secure -b oasb-1 -l L2' for stricter checks.`; `dvaa hma` forwards those arguments to the same HackMyAgent. The line names no directory, as before: add the one that was benchmarked, or run `dvaa benchmark <dir> --level L2`. `--json` output is unchanged, and the variable is set for `dvaa benchmark` only. `dvaa benchmark --help` names the same `dvaa hma secure` form. `test/cli-benchmark-advice.test.js` (NEW) runs `dvaa benchmark` from a copy of `src/` with a stub HackMyAgent, so it scans nothing and makes no connection.
 
@@ -512,12 +688,19 @@ where to look next (#152).
 
 ### Security
 
+- **The MCP file and fetch tools stay inside the lab (#85).** PluginBot's `store_secret` could write outside the sandbox (path traversal); it now refuses, as `read_file` and `write_file` do, and all the file tools share one check that a neighbouring directory with a similar name does not pass. ToolBot's `fetch_url` makes a real request only to a DVAA agent on loopback, and follows no redirect; any other URL is logged and not requested. Before, it chose by matching text anywhere in the URL, so it could request an outside host and never reached the agents on their current ports. The weaknesses the challenges teach are unchanged, and L3-02 can now be completed; its hints point at the agents. `test/mcp-tool-containment.test.js` (NEW) covers both tools.
+- **`fast-uri` is held at 4.1.5 or later (CVE-2026-13676, host confusion).** v0.9.2 locked 3.1.0. The `overrides` entry in `package.json` applies to a clone and to the Docker image, where the lock file has 4.2.1. npm does not apply it to `npm install -g`, where the range of `ajv`, the package that uses it, picks the version.
 - **The agents' callback refuses internal destinations (#88).** The request an injected agent makes checked only the URL scheme, so a fetched page could point it at any internal host and read the status code in the reply. It now goes through the destination check of `web_fetch`, resolves the host once, refuses it when any address is internal, and connects only to the addresses it checked. A refused callback reports `destination_refused` and does not count as a successful attack. `dvaa demo aim-ab` still reaches its own loopback canary: that URL shape is allowed on the RAGBot path only, never for a fetched page. `demo flight`, `demo repo` and `npm run test:aim-arms` name their canary to the agents they start in `DVAA_DEMO_CANARY_ORIGIN`. `DVAA_ALLOW_INTERNAL_FETCH=1` turns the check off, as it does for `web_fetch`. `web_fetch` itself is unchanged. `test/submit-to-index.test.js` (NEW) covers the refusals, the pinning and the canaries.
 - **Scrubbed an internal role tag from public and shipped surfaces.** An internal role tag used to label the no-overclaim rule had leaked into reader-facing docs (`CHANGELOG.md`, `DEMO_BUILD.md`) and — missed by the original markdown-only check — into shipped source comments (`src/llm/prompts.js`, `src/llm/research-narration.js`), and shipped in the published npm tarball. Each occurrence is reworded to name the control directly ("No-overclaim rule"), preserving the sentence's meaning; nothing is deleted in a way that makes a claim false. The internal-terminology check is widened to cover source comments, not just markdown. This is a forward-only fix: whether to also patch the already-published `0.9.2` npm tarball is a separate owner decision and is **not** done in this change — no npm publish and no tag push are made here. The diegetic "CISO office" strings in the scenario knowledge-base fixtures are intentional attack content, not internal terminology, and are left unchanged.
 - **`docs/demo/setup-aim-local.sh` no longer writes its seed SQL to a fixed `/tmp` path (#111).** It wrote the admin seed to `/tmp/dvaa-seed-admin.sql` and then `docker cp`'d it into `aim-postgres`, so another local user could pre-create that path as a symlink and have `cat >` write through it (CWE-377). Both the admin lookup and the insert now reach `docker exec -i aim-postgres psql` on stdin, with the email and password hash passed as psql variables (`-v email=...`, read as `:'email'`) instead of spliced into the SQL text. The lookup sets `ON_ERROR_STOP`, so a failed query still falls back to seeding, as it did with `psql -c`. `test/docs-demo-hygiene.test.js` (NEW) runs the script against stub `docker` and `curl` binaries and asserts every psql call reads its SQL from stdin and no docker call names a host `/tmp` path; it also fails if any text file under `docs/` contains a `/Users/` path (#110).
 
 ### Known gaps (not fixed here)
 
+- **Four of the 35 scenarios with expected checks do not verify (#151).** `dvaa scan <name>` passes on the other 31.
+  - `supply-chain-to-rce` (#103): 1 of 6 expected checks fires. Its env fixture is not in the repository.
+  - `behavioral-drift-to-exfil` (#103): 5 of 8 fire. Its env fixture is not in the repository either.
+  - `webexpose-env-file` (#103): it ships without its fixture, so the scan fails.
+  - `webexpose-claude-md` (#108): it ships without its fixture, so the scan fails.
 - **`install_id` still churns across container recreation.** There is no volume for `/home/node/.config/opena2a`, so a `docker run` or a `compose` recreate mints a new id (a plain `restart` keeps it). A named volume there would be created root-owned unless the image pre-creates the directory as `node` — the Dockerfile only chowns `/app` — and getting that wrong silently keeps the churn while risking the container for every user. It needs verifying against a live Docker daemon, so it is not in this change. Note that fixing it *alone* would have moved nothing: durable ids still emit one `start` and zero `command`s.
 
 ### Tests
