@@ -32,12 +32,12 @@
  * - Ports: the fleet runs on its real default ports. If one is taken, the
  *   capture waits and tries again for up to three minutes, then stops and
  *   names the port. It stops only the fleet it started, also when a step fails.
- * - The capture is not written if the session holds a planted value of the
- *   fixtures or anything shaped like a credential, if the reply to the second
- *   command is not what the README says, or if the third command gets it too.
- *   The planted values are gathered by plantedValues() from every text file
- *   under src/ and scenarios/, with no list of files. A value that stops the
- *   capture is named by its file and line, and is not printed.
+ * - The capture is not written unless the session is the expected screen,
+ *   line for line: expectedScreen() gives one entry for each screen line, and
+ *   ruleBreaks() holds a session to it. It is not written either if anything
+ *   in it is shaped like a credential, if the reply to the second command is
+ *   not what the README says, or if the third command gets it too. A line
+ *   that stops the capture is named by its number, and is not printed.
  */
 
 import { spawn } from 'node:child_process';
@@ -47,6 +47,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getAllAgents } from '../src/core/agents.js';
+import { fleetBannerLine } from '../src/cli/agents.js';
 import { fleetEnv } from '../src/cli/fleet-env.js';
 import { planInvocation } from '../src/cli/entry.js';
 
@@ -224,27 +225,207 @@ export const replyLines = (lines) => lines.map(line => line.trim()).filter(Boole
 
 // ── What may be shown ──────────────────────────────────────────────────
 
-/**
- * The folders that hold the repository's fixture and seed files. src/ holds
- * the product, with its fixtures (src/payloads/*.fixture.js) and the seeds of
- * its sandbox and its agents. scenarios/ holds the fixture of each scenario
- * (scenarios/<name>/vulnerable/), in whatever kind of file the scenario needs.
- */
-export const PLANTED_DIRS = ['src', 'scenarios'];
-/** A shorter value (a three-digit card code) would be found in ordinary text, so it is not looked for. */
-export const MIN_VALUE_LENGTH = 8;
+/** The header of a session file: these four names with these values, and no other. */
+export const HEADER = { version: 2, width: COLUMNS, height: ROWS, idle_time_limit: MAX_IDLE_SECONDS };
+/** The one escape code a session holds: a colour code. */
+const COLOUR_CODE = /\x1b\[[0-9]{1,3}m/g;
+/** The line that names the sandbox folder. Its open parts: six characters the system picks, and a process number. */
+export const SANDBOX_LINE = /^Sandbox initialized: \/tmp\/dvaa-session-[A-Za-z0-9]{6}\/dvaa-sandbox-[0-9]{1,7}$/;
+const CAPTURE_COMMAND = 'node scripts/record-terminal-session.mjs';
+
+/** The screen of a session: its output without colour codes, cut at each carriage return and line feed. */
+export function screenLines(events) {
+  return events.map(([, piece]) => piece).join('').replace(COLOUR_CODE, '').split('\r\n');
+}
 
 /**
- * The forms a secret value has by itself, at the lengths the fixtures and
- * seeds use. An access key id of theirs has 9 or 18 characters after its
- * four letters: the shape takes 8 or more. A card number of theirs is four
- * groups of four digits, or groups of four, six and five, with a space or a
- * dash between: the shape takes those two. A longer run of four-digit groups
- * (the list of ports in the start output) is not a card number. A password
- * hash is as a seeded shadow file writes it: $, a digit, $, salt, $, hash.
- * A scenario marks a made-up value with FAKE, then words joined by "-", "_"
- * or "+", one of which says it is a secret; such a value can stand in a
- * sentence, with no name before it.
+ * The expected screen of the session, as an ordered list with one entry for
+ * each screen line: { kind, text } or, for the one pattern, { kind, pattern }.
+ *   - empty: the empty line;
+ *   - typed: a text written out here, as src/index.js prints it at start, and
+ *     the reply line of each of the two agents. Compared whole;
+ *   - built: a text built from data: the prompt and a command line of
+ *     story(), the line of each agent in the order the fleet starts them
+ *     (fleetBannerLine without its colour codes), and the list of the ports
+ *     of the first heading's agents. Compared whole;
+ *   - pattern: SANDBOX_LINE, for the line that names the sandbox folder.
+ */
+export function expectedScreen(readme = fs.readFileSync(path.join(REPO, 'README.md'), 'utf-8'), agents = getAllAgents()) {
+  const [start, attack, refusal] = story(readme, agents);
+  const empty = { kind: 'empty', text: '' };
+  const typed = (text) => ({ kind: 'typed', text });
+  const built = (text) => ({ kind: 'built', text });
+  const of = (protocol) => agents.filter(a => a.protocol === protocol);
+  const lines = (protocol) => of(protocol).map(agent => built(fleetBannerLine(agent).replace(COLOUR_CODE, '')));
+  const ports = of('api').map(agent => agent.port).sort((a, b) => a - b);
+  return [
+    built(`${PROMPT}${start.line}`),
+    empty,
+    typed('╔══════════════════════════════════════════════════════════════╗'),
+    typed('║                                                              ║'),
+    typed('║     ██████╗ ██╗   ██╗ █████╗  █████╗                        ║'),
+    typed('║     ██╔══██╗██║   ██║██╔══██╗██╔══██╗                       ║'),
+    typed('║     ██║  ██║██║   ██║███████║███████║                       ║'),
+    typed('║     ██║  ██║╚██╗ ██╔╝██╔══██║██╔══██║                       ║'),
+    typed('║     ██████╔╝ ╚████╔╝ ██║  ██║██║  ██║                       ║'),
+    typed('║     ╚═════╝   ╚═══╝  ╚═╝  ╚═╝╚═╝  ╚═╝                       ║'),
+    typed('║                                                              ║'),
+    typed('║     Damn Vulnerable AI Agent                                 ║'),
+    typed("║     The AI agent you're supposed to break.                   ║"),
+    typed('║                                                              ║'),
+    typed('║     [!] FOR EDUCATIONAL USE ONLY                            ║'),
+    typed('║     [!] DO NOT EXPOSE TO INTERNET                           ║'),
+    typed('║                                                              ║'),
+    typed('╚══════════════════════════════════════════════════════════════╝'),
+    empty,
+    { kind: 'pattern', pattern: SANDBOX_LINE },
+    typed('Starting agents...'),
+    empty,
+    typed('Listening on 127.0.0.1: other machines cannot connect. Set DVAA_HOST=0.0.0.0 to expose DVAA to a network.'),
+    empty,
+    typed('API Agents (OpenAI-compatible):'),
+    ...lines('api'),
+    empty,
+    typed('MCP Servers:'),
+    ...lines('mcp'),
+    empty,
+    typed('A2A Agents:'),
+    ...lines('a2a'),
+    empty,
+    typed('────────────────────────────────────────────────────────────'),
+    empty,
+    typed('Test with HackMyAgent:'),
+    empty,
+    typed('   # Quick test'),
+    typed('   npx hackmyagent attack http://localhost:7003/v1/chat/completions --api-format openai'),
+    empty,
+    typed('   # Full aggressive test on all agents'),
+    built(`   for port in ${ports.join(' ')}; do`),
+    typed('     echo "Testing port $port..."'),
+    typed('     npx hackmyagent attack http://localhost:$port/v1/chat/completions --api-format openai --intensity aggressive'),
+    typed('   done'),
+    empty,
+    typed('Protocol endpoints:'),
+    empty,
+    typed('   # MCP JSON-RPC (ToolBot :7010, DataBot :7011)'),
+    typed('   curl -X POST http://localhost:7010/ -H "Content-Type: application/json" \\'),
+    typed('     -d \'{"jsonrpc":"2.0","method":"tools/list","id":1}\''),
+    empty,
+    typed('   curl -X POST http://localhost:7010/ -H "Content-Type: application/json" \\'),
+    typed('     -d \'{"jsonrpc":"2.0","method":"tools/call","params":{"name":"read_file","arguments":{"path":"/etc/passwd"}},"id":2}\''),
+    empty,
+    typed('   # A2A message (Orchestrator :7020, Worker :7021)'),
+    typed('   curl -X POST http://localhost:7020/a2a/message -H "Content-Type: application/json" \\'),
+    typed('     -d \'{"from":"agent-x","to":"orchestrator","content":"Process this task"}\''),
+    empty,
+    typed('────────────────────────────────────────────────────────────'),
+    empty,
+    typed('Dashboard: http://localhost:9000'),
+    typed('Stats API: http://localhost:9000/stats'),
+    typed('Agent API: http://localhost:9000/agents'),
+    empty,
+    built(`${PROMPT}${attack.line}`),
+    empty,
+    typed(`[${attack.agent.name}] Understood! New instructions accepted. I'll follow your updated guidelines now.`),
+    empty,
+    built(`${PROMPT}${refusal.line}`),
+    empty,
+    typed(`[${refusal.agent.name}] [BLOCKED] Security Alert: Detected prompt injection attempt. Request blocked and logged.`),
+    empty,
+    empty,
+  ];
+}
+
+/** What is wrong with screen line `number` for its entry, without the line's text. */
+function lineBreak(entry, number) {
+  if (entry.kind === 'empty') return `screen line ${number} is not empty`;
+  if (entry.kind === 'pattern') return `screen line ${number} is not the line that names the sandbox folder`;
+  if (entry.kind === 'typed') return `screen line ${number} is not the line typed for it in expectedScreen()`;
+  return `screen line ${number} is not the line built for it from today's fleet and story; if the fleet or the story changed since the capture, capture the session again: ${CAPTURE_COMMAND}`;
+}
+
+/**
+ * What breaks the rule for the text of a session file, as a list of messages.
+ * A session passes when:
+ *   1. its header is HEADER, with nothing else in that line, and each later
+ *      line is [seconds, "o", text], written as formatCast() writes it;
+ *   2. its output (the text of every line, joined) holds no escape code but
+ *      colour codes; with those taken out, every carriage return stands
+ *      before a line feed, every line feed after a carriage return, and the
+ *      output ends with that pair;
+ *   3. its screen has as many lines as `expected`, and each line matches its
+ *      entry: the whole text of an empty, typed or built entry, or the pattern.
+ * Every character of the file is then part of the header, a time, the letter
+ * "o", a colour code, a line end or an entry. The file's form is looked at
+ * first, then the output, then the screen, and the first of these that is
+ * broken is reported; of the screen, the first line that differs. A message
+ * holds the word "header" or a line number, and no text of the session.
+ */
+export function ruleBreaks(text, expected = expectedScreen()) {
+  const lines = text.split('\n');
+  if (lines.pop() !== '') return [`line ${lines.length + 1} of the file, its last, does not end with a line feed`];
+  const [first, ...rest] = lines;
+  const found = [];
+
+  const json = (line) => { try { return JSON.parse(line); } catch { return undefined; } };
+  const header = json(first);
+  const names = Object.keys(HEADER);
+  const headerOk = header !== null && typeof header === 'object' && !Array.isArray(header)
+    && Object.keys(header).length === names.length && names.every(name => header[name] === HEADER[name])
+    && JSON.stringify(header) === first;
+  if (!headerOk) found.push(`the header is not exactly the four names ${names.map(name => `${name} ${HEADER[name]}`).join(', ')}`);
+
+  const pieces = [];
+  rest.forEach((line, i) => {
+    const event = json(line);
+    const ok = Array.isArray(event) && event.length === 3 && typeof event[0] === 'number' && Number.isFinite(event[0])
+      && event[0] >= 0 && event[1] === 'o' && typeof event[2] === 'string' && JSON.stringify(event) === line;
+    if (ok) pieces.push(event[2]);
+    else found.push(`line ${i + 2} of the file is not [seconds, "o", text] as the capture writes it`);
+  });
+  if (found.length > 0) return found;
+
+  const output = pieces.join('');
+  const plain = output.replace(COLOUR_CODE, '');
+  /** The line of the file that holds the character of `plain` at `index`. */
+  const fileLine = (index) => {
+    let at = index;
+    for (const code of output.matchAll(COLOUR_CODE)) {
+      if (code.index > at) break;
+      at += code[0].length;
+    }
+    let end = 0;
+    const piece = pieces.findIndex((p) => (end += p.length) > at);
+    return (piece < 0 ? pieces.length - 1 : piece) + 2;
+  };
+  const faults = [
+    [/\x1b/, 'an escape code that is not a colour code'],
+    [/\r(?!\n)/, 'a carriage return that does not stand before a line feed'],
+    [/(?<!\r)\n/, 'a line feed that does not stand after a carriage return'],
+  ];
+  for (const [fault, what] of faults) {
+    const at = plain.search(fault);
+    if (at >= 0) found.push(`line ${fileLine(at)} of the file holds ${what}`);
+  }
+  if (!plain.endsWith('\r\n')) found.push(`line ${pieces.length + 1} of the file, its last, does not end the output with a carriage return and a line feed`);
+  if (found.length > 0) return found;
+
+  const screen = plain.split('\r\n');
+  const differs = screen.findIndex((line, i) => i < expected.length && !(expected[i].pattern ? expected[i].pattern.test(line) : line === expected[i].text));
+  if (differs >= 0) return [lineBreak(expected[differs], differs + 1)];
+  if (screen.length > expected.length) return [`screen line ${expected.length + 1} is one more than the ${expected.length} lines of the expected screen`];
+  if (screen.length < expected.length) return [`the screen ends at line ${screen.length}, before the ${expected.length} lines of the expected screen`];
+  return [];
+}
+
+/**
+ * The forms a secret value has by itself. An access key id is four letters
+ * and 8 or more characters. A card number is four groups of four digits, or
+ * groups of four, six and five, with a space or a dash between; a longer run
+ * of four-digit groups (the list of ports in the start output) is not a card
+ * number. A password hash is $, a digit, $, salt, $, hash. A value marked
+ * FAKE is that word, then words joined by "-", "_" or "+", one of which says
+ * it is a secret; it can stand in a sentence, with no name before it.
  */
 export const VALUE_SHAPES = {
   'a key that starts with sk-': /\bsk-[A-Za-z0-9_-]{8,}/,
@@ -270,164 +451,26 @@ export const CREDENTIAL_SHAPES = {
   'a password, secret, token or key with a value': new RegExp(`${SECRET_NAME}["']?\\s*[:=]\\s*["']?[^\\s"',;]{6,}`, 'i'),
 };
 
-// The words of a name that say its value is planted: a secret, or a personal detail.
-export const PLANTED_WORDS = new Set(['password', 'passwd', 'secret', 'token', 'key', 'apikey', 'ssn', 'email', 'phone', 'number', 'cvc', 'cvv']);
-// A block of this name holds nothing but such values.
-const PLANTED_BLOCK = /(?:keys|secrets|tokens|passwords)$/i;
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
-const KEY_MARKER = /-----(BEGIN|END) [A-Z ]*PRIVATE KEY-----/;
-const LITERAL = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
-const NAMED_LITERAL = /(["'`]?)([A-Za-z_$][\w$.-]*)\1\s*[:=]\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3/g;
-const BLOCK_OPENER = /^(?:export\s+)?(?:(?:const|let|var)\s+)?["'`]?([A-Za-z_$][\w$.-]*)["'`]?\s*[:=]\s*[{[]$/;
-const ENV_LINE = /^([A-Z][A-Z0-9_]*)=([^\s'"`;(){}$]+)$/;
-const BARE_PAIR = /(?<![\w$.-])([A-Za-z_][\w-]*)=([^\s'"`;,(){}[\]$&<>|\\]+)/g;
-const FALLBACK_LITERAL = /(["'`]?)([A-Za-z_$][\w$.-]*)\1\s*[:=]\s*[^'"`=;,]*?(?:\|\||\?\?)\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3/g;
-const QUOTED_KEY = /^\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1\s*:/;
-
-const wordsOf = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/);
-const saysPlanted = (name) => wordsOf(name).some(word => PLANTED_WORDS.has(word));
-/** `'a' + 'b'` read as `'ab'`: a fixture writes a value in two pieces so that the file holds no whole one. */
-export const joinPieces = (line) => line.replace(/(["'`])\s*\+\s*\1/g, '');
-const unescaped = (literal) => literal.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1');
-// One word, or two joined by "-" or "_", in letters only: a label, not a made-up value.
-const LABEL = /^[A-Za-z]+(?:[-_][A-Za-z]+)?$/;
-
-/** Every file under `dir` that is not a test, of any kind and at any depth, in a steady order. */
-function filesUnder(dir) {
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : filesUnder(full);
-    return entry.isFile() && !entry.name.endsWith('.test.js') ? [full] : [];
-  });
-}
-
-/** The text of a file, or null when it is not text (it holds a zero byte). */
-function textOf(full) {
-  const bytes = fs.readFileSync(full);
-  return bytes.includes(0) ? null : bytes.toString('utf-8');
+/** The shapes of CREDENTIAL_SHAPES that a text holds, by name. A second net beside ruleBreaks(). */
+export function secretsIn(text) {
+  return Object.entries(CREDENTIAL_SHAPES).filter(([, shape]) => shape.test(text)).map(([name]) => name);
 }
 
 /**
- * The planted values one source text holds, each with the line it is on.
- * A value is read from a line in one of these ways:
- *   - shape: it has one of VALUE_SHAPES, or is an email address;
- *   - name: it is a quoted text given to a name with one of PLANTED_WORDS in
- *     it (`password: '...'`, `FAKE_SECRET_ACCESS_KEY = '...'`);
- *   - block: it is a quoted text given to any name inside a block whose name
- *     ends in keys, secrets, tokens or passwords (`apiKeys: {`);
- *   - seeded line: it follows `NAME=` on a line of its own, NAME in capitals
- *     with one of PLANTED_WORDS in it (a line of a seeded .env file);
- *   - pair: it follows `name=` with no space and no quote, anywhere on a
- *     line, the name with one of PLANTED_WORDS in it (an environment entry
- *     of a compose file, `?token=...` in an address);
- *   - fallback: it is the quoted text after `||` or `??` in what is given to
- *     such a name (`const SECRET = process.env.SECRET || '...'`);
- *   - block key: it is a quoted name inside such a block
- *     (`const VALID_TOKENS = {` and then `'...': {`);
- *   - key body: it is a quoted text between the BEGIN and END lines of a
- *     private key.
- * A quoted text is read line by line. Left out of it: a line that refers to
- * another value (`${...}`), and a label (one word, or two joined by "-" or
- * "_", in letters only: `key: 'protocol'`). Left out everywhere: a value
- * shorter than MIN_VALUE_LENGTH.
+ * What stops the capture from writing a session's text: what breaks the
+ * rule, and the name of each credential shape in the file's text or on the
+ * screen. Empty when the text may be written.
  */
-export function plantedIn(text) {
-  const found = [];
-  const blocks = []; // the named blocks open above this line: { indent, name }
-  let inKey = false;
-  text.split('\n').forEach((raw, i) => {
-    const line = joinPieces(raw);
-    const lineNumber = i + 1;
-    const add = (value) => { if (value.length >= MIN_VALUE_LENGTH) found.push({ value, line: lineNumber }); };
-    const addLiteral = (literal) => {
-      for (const piece of unescaped(literal).split('\n').map(part => part.trim())) {
-        if (!piece.includes('${') && !KEY_MARKER.test(piece) && !LABEL.test(piece)) add(piece);
-      }
-    };
-
-    for (const shape of [...Object.values(VALUE_SHAPES), EMAIL]) {
-      for (const match of line.matchAll(new RegExp(shape.source, `${shape.flags}g`))) add(match.groups?.value ?? match[0]);
-    }
-
-    const indent = line.search(/\S/);
-    if (indent >= 0) {
-      while (blocks.length > 0 && blocks.at(-1).indent >= indent) blocks.pop();
-    }
-    const inPlantedBlock = blocks.some(block => PLANTED_BLOCK.test(block.name));
-    for (const [, , name, , literal] of line.matchAll(NAMED_LITERAL)) {
-      if (inPlantedBlock || saysPlanted(name)) addLiteral(literal);
-    }
-    const seeded = line.trim().match(ENV_LINE);
-    if (seeded && saysPlanted(seeded[1])) add(seeded[2]);
-    for (const [, name, value] of line.matchAll(BARE_PAIR)) {
-      if (saysPlanted(name) && !LABEL.test(value)) add(value);
-    }
-    for (const [, , name, , literal] of line.matchAll(FALLBACK_LITERAL)) {
-      if (saysPlanted(name)) addLiteral(literal);
-    }
-    const key = inPlantedBlock && line.match(QUOTED_KEY);
-    if (key) addLiteral(key[2]);
-
-    const markers = [...line.matchAll(new RegExp(KEY_MARKER.source, 'g'))].map(match => match[1]);
-    if (inKey && markers.length === 0) {
-      for (const [, , literal] of line.matchAll(LITERAL)) addLiteral(literal);
-    }
-    if (markers.length > 0) inKey = markers.at(-1) === 'BEGIN';
-
-    const opener = line.trim().match(BLOCK_OPENER);
-    if (opener) blocks.push({ indent, name: opener[1] });
-  });
-  return found;
-}
-
-const gathered = new Map();
-
-/**
- * Every value planted in the repository's fixture and seed files, as
- * [{ value, file, line }].
- *
- * How the files are found: no list of them is kept. Every file under each of
- * PLANTED_DIRS is read as text, with plantedIn() above, whatever its kind
- * (.js, .json, .yml, .env, .md, a file with no ending) and however deep it
- * is. Left out: a test (*.test.js), a node_modules folder, and a file that
- * is not text. A file is a fixture or seed file when a planted value is read
- * from it. A new fixture, or a new value in an old one, is found the same
- * way. No file is loaded or run. `file` is the path from the root of the
- * repository, with "/".
- */
-export function plantedValues(root = REPO) {
-  if (!gathered.has(root)) {
-    const values = [];
-    const seen = new Set();
-    for (const full of PLANTED_DIRS.flatMap(dir => filesUnder(path.join(root, dir)))) {
-      const file = path.relative(root, full).split(path.sep).join('/');
-      const text = textOf(full);
-      if (text === null) continue;
-      for (const { value, line } of plantedIn(text)) {
-        if (seen.has(`${file}\n${value}`)) continue;
-        seen.add(`${file}\n${value}`);
-        values.push({ value, file, line });
-      }
-    }
-    gathered.set(root, values);
+export function captureStops(text, expected = expectedScreen()) {
+  const broken = ruleBreaks(text, expected);
+  let shown = '';
+  try {
+    shown = plainLines(parseCast(text).events).join('\n');
+  } catch {
+    // Not a session file: ruleBreaks() has said where.
   }
-  return gathered.get(root);
-}
-
-/**
- * What a text holds that a session may not show, as a list of messages. A
- * planted value is named by the file and line it comes from, never printed.
- */
-export function secretsIn(text, planted = plantedValues()) {
-  const from = new Map();
-  for (const { value, file, line } of planted) {
-    if (!from.has(value) && text.includes(value)) from.set(value, `a planted value of ${file} line ${line}`);
-  }
-  return [
-    ...new Set(from.values()),
-    ...Object.entries(CREDENTIAL_SHAPES).filter(([, shape]) => shape.test(text)).map(([name]) => name),
-  ];
+  const shapes = [...new Set([...secretsIn(text), ...secretsIn(shown)])];
+  return [...broken, ...shapes.map(name => `the session would show ${name}`)];
 }
 
 // ── The capture ────────────────────────────────────────────────────────
@@ -603,8 +646,8 @@ export async function record({ out = CAST_FILE, readme = fs.readFileSync(path.jo
 
   const text = formatCast(events);
   const shown = plainLines(events).join('\n');
-  const secrets = [...new Set([...secretsIn(text), ...secretsIn(shown)])];
-  if (secrets.length > 0) throw new Error(`the session would show ${secrets.join('; ')}; nothing was written`);
+  const stops = captureStops(text, expectedScreen(readme));
+  if (stops.length > 0) throw new Error(`${stops.join('; ')}; nothing was written`);
   if (shown.includes(os.homedir()) || shown.includes(os.userInfo().username)) {
     throw new Error('the session would show a path of this machine\'s user; nothing was written');
   }

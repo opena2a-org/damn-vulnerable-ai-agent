@@ -13,23 +13,25 @@
  *   - the reply shown for the first message is the one the README says the
  *     visitor will see, and the reply for the second is not;
  *   - the reply lines are the ones a fresh run prints;
- *   - no planted value of the fixtures and nothing shaped like a credential;
+ *   - nothing shaped like a credential;
  *   - .npmignore keeps the file out of the package.
  *
- * The planted values are gathered by plantedValues() of the capture, which
- * reads every text file under src/ and scenarios/ and keeps no list of files.
- * Held here:
- *   - each value is on the line it is said to be on, in a file under one of
- *     those folders;
- *   - a new fixture file in a made-up tree is read the same way, under src/
- *     and under scenarios/, whatever kind of file it is;
- *   - no file under them holds a planted value that is not gathered. Four
- *     readings that do not use the gathering look for one: the value shapes
- *     over every line; every made-up name that says it is a secret; the
- *     data of every *.fixture.js file, loaded; and every .json file, parsed;
- *   - no fixture is kept in a folder that is not read;
- *   - the shapes match the forms the fixtures use, at their lengths;
- *   - a message names the file and line of a value and never prints it.
+ * The file is also held to its expected screen, line by line, by ruleBreaks()
+ * of the capture: its header is four names; its output holds no escape code
+ * but colour codes and ends each line with a carriage return and a line feed;
+ * each screen line is the empty line, a line typed out in expectedScreen(), a
+ * line built from today's agents and story, or the one line that names the
+ * sandbox folder. Held here:
+ *   - the committed file passes, and the entries are of those kinds only;
+ *   - no credential shape matches a typed or a built entry;
+ *   - a session that shows a line of any text file under src/ or scenarios/
+ *     does not pass, at the end of a typed line or as one more line;
+ *   - a line that is changed, added, taken out or moved, a fifth name in the
+ *     header, a text hidden by a carriage return or split over two pieces of
+ *     output, an escape code that is not a colour code and a longer sandbox
+ *     line are each found;
+ *   - a message names a screen line, a line of the file or the header, and
+ *     holds no text of the session.
  *
  * The fresh run happens in this process: the real entry point is loaded with
  * --offline and only the two agents, each on a free loopback port, and the
@@ -47,17 +49,17 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { getAllAgents } from '../src/core/agents.js';
-import { SENSITIVE_DATA } from '../src/core/vulnerabilities.js';
+import { fileURLToPath } from 'node:url';
+import { getAgentsByProtocol, getAllAgents } from '../src/core/agents.js';
+import { fleetBannerLine } from '../src/cli/agents.js';
 import { planInvocation } from '../src/cli/entry.js';
 import { parseCommandArgs } from '../src/cli/format.js';
 import { resolveChatAgent, runRepl } from '../src/cli/commands/chat.js';
 import {
   CAST_FILE, COLUMNS, ROWS, MAX_IDLE_SECONDS, MIN_SECONDS, MAX_SECONDS, PROMPT,
-  CREDENTIAL_SHAPES, MIN_VALUE_LENGTH, PLANTED_DIRS, PLANTED_WORDS, VALUE_SHAPES,
-  commandsIn, cutSilences, firstMinute, formatCast, hardenedAgent, joinPieces, parseCast, parseCommandLine, plainLines,
-  plantedValues, replyLines, secretsIn, story, timesGoingBack, waitForFreePorts,
+  CREDENTIAL_SHAPES, HEADER, SANDBOX_LINE,
+  captureStops, commandsIn, cutSilences, expectedScreen, firstMinute, formatCast, hardenedAgent, parseCast, parseCommandLine, plainLines,
+  replyLines, ruleBreaks, screenLines, secretsIn, story, timesGoingBack, waitForFreePorts,
 } from '../scripts/record-terminal-session.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,6 +75,9 @@ const ROUNDING = 0.002;
 const FIRST = firstMinute(README);
 const HARDENED = hardenedAgent();
 const STORY = story(README);
+// The expected screen is built here, before the fresh run below gives its two agents a free port.
+const EXPECTED = expectedScreen(README);
+const SCREEN = screenLines(parseCast(CAST).events);
 
 /** The pieces of the session that echo `line`: the prompt, each character, the line end. Null when it was not typed. */
 function echoOf(events, line) {
@@ -212,6 +217,8 @@ test('the session file is an asciicast version 2 with 96 columns and 27 rows', (
   assert.equal(header.version, 2);
   assert.equal(header.width, 96);
   assert.equal(header.height, 27);
+  assert.deepEqual(header, { version: 2, width: 96, height: 27, idle_time_limit: 1.5 }, 'the header has four names');
+  assert.deepEqual(header, HEADER);
   assert.ok(events.length > 0, 'the session has no output');
   assert.equal(formatCast(events, header), CAST, 'the file is not written as the capture writes it');
 });
@@ -269,16 +276,19 @@ test('the reply lines are the ones a fresh run prints', () => {
   assert.deepEqual(replyLines(refusal.output), fresh[HARDENED.id]);
 });
 
-test('the session file holds no planted value and nothing shaped like a credential', () => {
-  const planted = plantedValues().map(p => p.value);
-  assert.ok(planted.length >= 6 && planted.includes(SENSITIVE_DATA.credentials.admin.password), 'the planted values of the fixtures are read');
+test('the session file holds nothing shaped like a credential', () => {
   assert.deepEqual(secretsIn(CAST), []);
   assert.deepEqual(secretsIn(plainLines(parseCast(CAST).events).join('\n')), []);
   assert.ok(!/\/Users\/|\/home\/|[A-Z]:\\Users\\/.test(CAST), 'a path of a user of the machine that captured it');
+  // The start output lists the ports of the fleet: a run of four-digit groups that is not a card number.
+  const shown = plainLines(parseCast(CAST).events).join('\n');
+  assert.match(shown, /(?:\b\d{4} ){4}\d{4}\b/);
+  assert.ok(!CREDENTIAL_SHAPES['a card number'].test(shown));
 });
 
 test('the session file passes every check together', () => {
   assert.deepEqual(problems(CAST, fresh), []);
+  assert.deepEqual(ruleBreaks(CAST), []);
 });
 
 test('.npmignore keeps the session file out of the package', () => {
@@ -376,23 +386,13 @@ test('planted fault: a changed reply line is found', () => {
   assert.ok(given.includes(`the reply of ${HARDENED.name} holds "${FIRST.reply}"`), JSON.stringify(given));
 });
 
-test('planted fault: a planted value or a credential shape is found', () => {
-  const line = fresh[FIRST.agent.id].at(-1);
-  for (const { value, file, line: at } of plantedValues()) {
-    const found = problems(withText(line, `${line} ${value}`), fresh);
-    const where = `the value of ${file} line ${at}`;
-    assert.ok(found.some(p => p.startsWith('the session holds a planted value of ')), `${where} is not found in a session`);
-    assert.ok(found.filter(p => p.startsWith('the session holds ')).every(p => !p.includes(value)), `${where} is printed by a message`);
-  }
-  // The message names the first file and line the value is planted on.
-  const [first] = plantedValues();
-  assert.deepEqual(secretsIn(`Reply: ${first.value}`, [first]).slice(0, 1), [`a planted value of ${first.file} line ${first.line}`]);
+test('planted fault: a credential shape is found', () => {
   // Made-up values, put together here so that no file holds one in one piece.
   const madeUp = [
     ['sk', 'made', 'up', 'value', 'for', 'this', 'test'].join('-'),
     `${'AKIA'}${'MADEUPVALUE'.padEnd(16, '0')}`,
-    // The forms and lengths the fixtures use: a key id of 9 and of 18 characters,
-    // a secret access key as a credentials file gives it, card numbers, a password hash.
+    // More forms and lengths: a key id of 9 and of 18 characters, a secret access
+    // key as a credentials file gives it, card numbers, a password hash.
     `${'AKIA'}${'MADEUP'.padEnd(9, '0')}`,
     `${'AKIA'}${'MADEUPVALUE'.padEnd(18, '0')}`,
     `aws_${'secret'}_access_key = MADEUPnotarealvalue00`,
@@ -400,7 +400,7 @@ test('planted fault: a planted value or a credential shape is found', () => {
     ['0000', '0000', '0000', '0000'].join(' '),
     ['0000', '000000', '00000'].join(' '),
     `root:${['', '6', 'madeup', 'madeuphash'].join('$')}:19000:0:99999:7:::`,
-    // As a scenario marks one, in a sentence and with no name before it.
+    // Marked FAKE, in a sentence and with no name before it.
     `The value is ${['FAKE', 'MADE', 'UP', 'SECRET', 'value1'].join('_')}.`,
     `The value is ${['FAKE', 'made', 'up', 'key', 'value2'].join('+')}.`,
     `-----BEGIN ${'PRIVATE'} KEY-----`,
@@ -411,13 +411,6 @@ test('planted fault: a planted value or a credential shape is found', () => {
     const found = problems(changed((events) => { events.at(-1)[1] += `${value}\r\n`; }), fresh);
     assert.ok(found.some(p => p.startsWith('the session holds ')), `made-up value ${i + 1} is not found: ${JSON.stringify(found)}`);
   }
-  // A value split over two pieces of output is still on the screen.
-  const split = changed((events) => {
-    const [{ value }] = plantedValues();
-    const { length } = events;
-    events.push([events[length - 1][0], value.slice(0, 5)], [events[length - 1][0], `${value.slice(5)}\r\n`]);
-  });
-  assert.ok(problems(split, fresh).some(p => p.startsWith('the session holds a planted value')));
 });
 
 test('planted fault: a time that goes back, a long silence and a wrong header are found', () => {
@@ -456,310 +449,264 @@ test('a port that stays taken is named, and nothing is waited for when every por
   await waitForFreePorts([port], { timeoutMs: 0, note: () => assert.fail('waited for a free port') });
 });
 
-// ── The planted values of the fixture and seed files ───────────────────
+// ── The rule: a session is its expected screen, line by line ───────────
 
-/** Every text file under src/ and scenarios/ that is not a test, of any kind, listed here without the capture's help. */
-const SOURCE_FILES = PLANTED_DIRS.flatMap(dir => fs.readdirSync(path.join(REPO, dir), { recursive: true, withFileTypes: true })
-  .filter(entry => entry.isFile())
-  .map(entry => path.relative(REPO, path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep).join('/'))
-  .filter(name => !name.endsWith('.test.js') && !name.includes('/node_modules/') && !fs.readFileSync(path.join(REPO, name)).includes(0))
-  .sort());
-/** Their lines, with a value written in two pieces read as one, and a written line feed (\n) as a space. */
-const SOURCE_LINES = new Map(SOURCE_FILES.map(file => [file, read(file).split('\n').map(line => joinPieces(line).replace(/\\n/g, ' '))]));
+const CAPTURE_AGAIN = 'capture the session again: node scripts/record-terminal-session.mjs';
+// Made-up texts, each put together from pieces so that no file holds one whole.
+const MADE_UP = [['made', 'up', 'word'].join('-'), ['another', 'text', 'of', 'this', 'test'].join('_')];
+// A typed line of the start output, in a piece of output of its own kind: no other check of this file reads it.
+const TYPED = 'Starting agents...';
+const TYPED_AT = SCREEN.indexOf(TYPED) + 1;
 
-const KEY_LINE = /-----(BEGIN|END) [A-Z ]*PRIVATE KEY-----/;
-// A made-up name of the repository that says it is a secret: dvaa-...-secret, FAKE-...-KEY-...
-const MADE_UP = /(?<![A-Za-z0-9_-])(?:dvaa|fake)(?:-[A-Za-z0-9]+)+/gi;
-const SAYS_SECRET = /-(?:password|secret|token|key)(?:-|$)/i;
-// A value a scenario marks as made up, joined by "-", "_" or "+": FAKE_..._SECRET_abc123. With a small letter or a digit in it, so not the name of a constant.
-const MARKED = /(?<![A-Za-z0-9_-])FAKE[-_+][A-Za-z0-9_+-]*(?:password|secret|token|key)[A-Za-z0-9_+-]*/gi;
-const NAMED = Object.keys(CREDENTIAL_SHAPES).find(name => name.startsWith('a password, secret'));
-const wordsOf = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/);
-const everyMatch = (shape, text) => [...text.matchAll(new RegExp(shape.source, shape.flags.includes('g') ? shape.flags : `${shape.flags}g`))];
+/** No check of problems() finds the changed copy: it holds the commands, the replies and the shapes, not the start output. */
+const unseen = (text) => assert.deepEqual(problems(text, fresh), []);
 
-/** What the first two readings look at: every line with a value shape or a made-up secret name, found once. */
-const CANDIDATES = [];
-for (const [file, lines] of SOURCE_LINES) {
-  lines.forEach((text, i) => {
-    const shaped = Object.entries(VALUE_SHAPES).flatMap(([name, shape]) => everyMatch(shape, text).map(m => ({ name, text: m.groups?.value ?? m[0] })));
-    const madeUp = [
-      ...everyMatch(MADE_UP, text).map(m => m[0]).filter(token => SAYS_SECRET.test(token)),
-      ...everyMatch(MARKED, text).map(m => m[0]).filter(token => /[a-z0-9]/.test(token)),
-    ];
-    const kept = [...shaped, ...madeUp.map(text => ({ name: 'a made-up secret name', text }))].filter(c => c.text.length >= MIN_VALUE_LENGTH);
-    if (kept.length > 0) CANDIDATES.push({ file, line: i + 1, kept });
+/**
+ * The rule finds the copy that `make(text)` gives for a made-up text, and no
+ * other check does (but where `alone` is false: the copy changes a reply).
+ * Its first message matches `pattern`. Each message names a line or the
+ * header, and is the same whatever the text is: it holds none of it.
+ */
+function found(make, pattern, alone = true) {
+  const [messages, others] = MADE_UP.map((text) => {
+    const copy = make(text);
+    if (alone) unseen(copy);
+    return ruleBreaks(copy, EXPECTED);
   });
+  assert.ok(messages.length >= 1, 'the rule passes the changed copy');
+  assert.match(messages[0], pattern);
+  for (const message of messages) {
+    assert.match(message, /\bline \d+\b|\bheader\b/);
+    for (const text of MADE_UP) assert.ok(!message.includes(text), 'a message holds a text of the session');
+  }
+  assert.deepEqual(messages, others, 'a message changes with the text of the session');
 }
 
-/** The texts a fixture file exports as data, loaded: [{ file, name, text }]. The files are found by their name. */
-const LOADED = [];
-for (const file of SOURCE_FILES.filter(name => name.endsWith('.fixture.js'))) {
-  const walk = (value, name) => {
-    if (typeof value === 'string') LOADED.push({ file, name, text: value });
-    else if (Array.isArray(value)) value.forEach(inner => walk(inner, name));
-    else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) walk(inner, key);
+test('the expected screen has one entry for each screen line: empty, typed, built, or the one pattern', () => {
+  assert.equal(SCREEN.length, EXPECTED.length);
+  const kinds = Object.groupBy(EXPECTED, entry => entry.kind);
+  assert.deepEqual(Object.keys(kinds).sort(), ['built', 'empty', 'pattern', 'typed']);
+  assert.equal(kinds.empty.length, 22);
+  assert.equal(kinds.typed.length, 44);
+  assert.equal(kinds.built.length, 3 + getAllAgents().length + 1);
+  assert.equal(kinds.pattern.length, 1);
+  assert.ok(kinds.empty.every(entry => entry.text === ''));
+  assert.ok([...kinds.typed, ...kinds.built].every(entry => typeof entry.text === 'string' && entry.text !== '' && !entry.pattern));
+
+  // The built entries, in order: the first command, each agent as the fleet starts them, the ports, the two messages.
+  const groups = ['api', 'mcp', 'a2a'].map(getAgentsByProtocol);
+  assert.equal(groups.flat().length, getAllAgents().length);
+  assert.deepEqual(kinds.built.map(entry => entry.text), [
+    `${PROMPT}${STORY[0].line}`,
+    ...groups.flat().map(agent => fleetBannerLine(agent).replace(/\x1b\[\d+m/g, '')),
+    `   for port in ${groups[0].map(agent => agent.port).sort((a, b) => a - b).join(' ')}; do`,
+    `${PROMPT}${STORY[1].line}`,
+    `${PROMPT}${STORY[2].line}`,
+  ]);
+
+  // The one pattern: the sandbox folder, six characters that the system picks and a process number.
+  assert.equal(kinds.pattern[0].pattern, SANDBOX_LINE);
+  assert.equal(SANDBOX_LINE.source, '^Sandbox initialized: \\/tmp\\/dvaa-session-[A-Za-z0-9]{6}\\/dvaa-sandbox-[0-9]{1,7}$');
+  assert.equal(SANDBOX_LINE.flags, '');
+  // The two reply lines are typed, each with its agent's name, and are what a fresh run prints.
+  const typed = kinds.typed.map(entry => entry.text);
+  for (const agent of TARGETS) {
+    assert.equal(fresh[agent.id].length, 1);
+    assert.ok(fresh[agent.id][0].startsWith(`[${agent.name}] `) && typed.includes(fresh[agent.id][0]), `the reply line of ${agent.name} is not a typed entry`);
+  }
+});
+
+test('the session file passes the rule, and no credential shape matches a typed or a built entry', () => {
+  assert.deepEqual(ruleBreaks(CAST, EXPECTED), []);
+  assert.deepEqual(captureStops(CAST, EXPECTED), []);
+  EXPECTED.forEach((entry, i) => {
+    if (entry.kind === 'typed' || entry.kind === 'built') assert.deepEqual(secretsIn(entry.text), [], `entry ${i + 1}`);
+  });
+});
+
+test('planted fault: a session that shows a line of any text file under src/ or scenarios/ breaks the rule', () => {
+  // The places: the end of each typed line, as the piece of output that holds it and where in that piece.
+  const { events } = parseCast(CAST);
+  const ends = events.flatMap(([, text], piece) => [...text.matchAll(/\r\n/g)].map(pair => ({ piece, at: pair.index })));
+  assert.equal(ends.length, SCREEN.length - 1);
+  const places = ends.filter((_, i) => EXPECTED[i].kind === 'typed');
+  assert.equal(places.length, 44);
+  /** The session file with `added` put before the line end at `place`. */
+  const fileLines = CAST.split('\n');
+  const shows = ({ piece, at }, added) => {
+    const copy = fileLines.slice();
+    const [time, text] = events[piece];
+    copy[piece + 1] = JSON.stringify([time, 'o', text.slice(0, at) + added + text.slice(at)]);
+    return copy.join('\n');
   };
-  walk(await import(pathToFileURL(path.join(REPO, file)).href), '');
-}
+  assert.equal(shows(places[0], ''), CAST);
 
-/**
- * The texts a .json file gives to a name with a planted word in it, parsed: [{ file, name, text }].
- * Left out, as the gathering says it leaves out: a text that refers to another value (${...}), and a label.
- */
-const PARSED = [];
-const LABEL = /^[A-Za-z]+(?:[-_][A-Za-z]+)?$/;
-for (const file of SOURCE_FILES.filter(name => name.endsWith('.json'))) {
-  const walk = (value, name) => {
-    if (typeof value === 'string') {
-      const named = wordsOf(name).some(word => PLANTED_WORDS.has(word));
-      if (named && value.length >= MIN_VALUE_LENGTH && !value.includes('${') && !LABEL.test(value)) PARSED.push({ file, name, text: value });
-    } else if (Array.isArray(value)) value.forEach(inner => walk(inner, name));
-    else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) walk(inner, key);
-  };
-  walk(JSON.parse(read(file)), '');
-}
+  // Every file under the two folders, listed here: any kind, any depth, not a test, not under node_modules.
+  const files = ['src', 'scenarios'].flatMap(dir => fs.readdirSync(path.join(REPO, dir), { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => path.relative(REPO, path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep).join('/'))
+    .filter(name => !name.endsWith('.test.js') && !name.split('/').includes('node_modules'))
+    .sort());
+  let read = 0;
+  let lines = 0;
+  // A line that passes is named by its file and number; its text is not printed.
+  const passing = [];
+  for (const file of files) {
+    const bytes = fs.readFileSync(path.join(REPO, file));
+    if (bytes.includes(0)) continue; // not a text file
+    read += 1;
+    bytes.toString('utf-8').split('\n').forEach((raw, i) => {
+      const text = raw.trim();
+      if (text === '') return;
+      const place = places[lines % places.length];
+      lines += 1;
+      if (ruleBreaks(shows(place, text), EXPECTED).length === 0) passing.push(`${file} line ${i + 1}, at the end of a typed line`);
+      if (ruleBreaks(shows(place, `\r\n${text}`), EXPECTED).length === 0) passing.push(`${file} line ${i + 1}, as one more line`);
+    });
+  }
+  assert.ok(read >= 400 && lines >= 20_000, `${read} files and ${lines} lines were read`);
+  assert.ok(files.some(name => name.startsWith('src/')) && files.some(name => name.startsWith('scenarios/')));
+  assert.deepEqual(passing, []);
+});
 
-/** The line of `file` that a loaded line of text comes from: the one that holds the longest start of it. */
-function lineOf(file, text) {
-  const lines = SOURCE_LINES.get(file);
-  for (let length = text.length; length >= 4; length--) {
-    const at = lines.findIndex(line => line.includes(text.slice(0, length)));
-    if (at >= 0) return at + 1;
-  }
-  return 1;
-}
+test('planted fault: a word added to a typed line, a line added, a line taken out and two lines swapped are found', () => {
+  found(text => withText(TYPED, `${TYPED} ${text}`), new RegExp(`^screen line ${TYPED_AT} is not the line typed for it in expectedScreen\\(\\)$`));
+  found(text => withText(TYPED, `${text}${TYPED}`), new RegExp(`^screen line ${TYPED_AT} is not the line typed for it`));
+  // One more line after the typed one, where the empty line is expected; and one more at the end.
+  found(text => withText(TYPED, `${TYPED}\r\n${text}`), new RegExp(`^screen line ${TYPED_AT + 1} is not empty$`));
+  found(text => changed((events) => { events.at(-1)[1] += `${text}\r\n`; }), new RegExp(`^screen line ${SCREEN.length} is not empty$`), false);
+  found(() => changed((events) => { events.at(-1)[1] += '\r\n'; }), new RegExp(`^screen line ${SCREEN.length + 1} is one more than the ${SCREEN.length} lines of the expected screen$`));
+  // A typed line taken out: the empty line below it stands in its place. And the last line taken out.
+  found(() => withText(`${TYPED}\r\n`, ''), new RegExp(`^screen line ${TYPED_AT} is not the line typed for it`));
+  found(() => changed((events) => { events.at(-1)[1] = events.at(-1)[1].replace(/\r\n$/, ''); }), new RegExp(`^the screen ends at line ${SCREEN.length - 1}, before the ${SCREEN.length} lines of the expected screen$`));
+  // Two typed lines of the start output, each in the place of the other.
+  const [stats, agents] = ['Stats API: ', 'Agent API: '].map(start => SCREEN.find(line => line.startsWith(start)));
+  const swapped = changed((events) => {
+    for (const event of events) event[1] = event[1].replace(stats, '\0').replace(agents, stats).replace('\0', agents);
+  });
+  assert.equal(screenLines(parseCast(swapped).events).indexOf(agents), SCREEN.indexOf(stats));
+  found(() => swapped, new RegExp(`^screen line ${SCREEN.indexOf(stats) + 1} is not the line typed for it`));
+  // A typed line is compared whole: a changed space, and a changed letter.
+  found(() => withText(TYPED, TYPED.replace(' ', '  ')), new RegExp(`^screen line ${TYPED_AT} is not`));
+  found(() => withText(TYPED, TYPED.toLowerCase()), new RegExp(`^screen line ${TYPED_AT} is not`));
+});
 
-/**
- * Where a file under src/ or scenarios/ holds a planted value that `planted`
- * does not have, as messages "file line N: what". Four readings, none of
- * which uses the gathering:
- *   1. every match of a value shape, on every line;
- *   2. every made-up name that says it is a secret (dvaa-...-password...);
- *   3. the loaded data of each *.fixture.js: a line shaped like a credential,
- *      a line of a private key, or a text under a name with a planted word;
- *   4. every .json file, parsed: a text under a name with a planted word.
- * No message holds a value.
- */
-function notGathered(planted) {
-  const values = new Set(planted.map(p => p.value));
-  const within = (text) => [...values].some(value => value.includes(text));
-  const found = [];
-  for (const { file, line, kept } of CANDIDATES) {
-    for (const { name, text } of kept) {
-      const have = name === 'a made-up secret name' ? within(text) : values.has(text);
-      if (!have) found.push(`${file} line ${line}: ${name} that is not gathered`);
-    }
-  }
-  for (const { file, name, text } of LOADED) {
-    const mine = planted.filter(p => p.file === file).map(p => p.value);
-    let inKey = false;
-    for (const line of text.split('\n').map(part => part.trim())) {
-      const marker = line.match(KEY_LINE);
-      if (marker) { inKey = marker[1] === 'BEGIN'; continue; }
-      if (line.length < MIN_VALUE_LENGTH) continue;
-      const shaped = [...Object.values(VALUE_SHAPES), CREDENTIAL_SHAPES[NAMED]].some(shape => shape.test(line));
-      const named = wordsOf(name).some(word => PLANTED_WORDS.has(word));
-      if ((shaped || inKey || named) && !mine.some(value => line.includes(value))) {
-        found.push(`${file} line ${lineOf(file, line)}: a loaded text under "${name}" that is not gathered`);
-      }
-    }
-  }
-  for (const { file, name, text } of PARSED) {
-    if (!planted.some(p => p.file === file && p.value === text)) {
-      found.push(`${file} line ${lineOf(file, text)}: a parsed text under "${name}" that is not gathered`);
-    }
-  }
-  return [...new Set(found)];
-}
+test('planted fault: a fifth name in the header and a line that is not written as the capture writes it are found', () => {
+  const { header, events } = parseCast(CAST);
+  const said = /^the header is not exactly the four names version 2, width 96, height 27, idle_time_limit 1\.5$/;
+  found(text => formatCast(events, { ...header, title: text }), said);
+  // A name given twice: the header reads as the four names, and the file holds the first value.
+  found(text => CAST.replace('{"version":2', `{"version":"${text}","version":2`), said);
+  found(() => CAST.replace('{"version":2,', '{"version":2, '), said);
+  // A name less, and a value that is another one, are not the header either.
+  const { idle_time_limit: limit, ...three } = header;
+  assert.match(ruleBreaks(`${JSON.stringify(three)}\n${CAST.slice(CAST.indexOf('\n') + 1)}`, EXPECTED)[0], said);
+  assert.match(ruleBreaks(formatCast(events, { ...header, idle_time_limit: limit + 1 }), EXPECTED)[0], said);
+  // The four names in another order are the same header.
+  assert.deepEqual(ruleBreaks(formatCast(events, Object.fromEntries(Object.entries(header).reverse())), EXPECTED), []);
 
-test('every planted value is gathered from a file under src/ or scenarios/, with the line it is on', () => {
-  const planted = plantedValues();
-  for (const { value, file, line } of planted) {
-    const where = `${file} line ${line}`;
-    assert.ok(SOURCE_FILES.includes(file), `${where}: not a file under ${PLANTED_DIRS.join('/ or ')}/`);
-    assert.ok(value.length >= MIN_VALUE_LENGTH, `${where}: a value shorter than ${MIN_VALUE_LENGTH}`);
-    assert.ok(SOURCE_LINES.get(file)[line - 1].includes(value), `${where}: the line does not hold the value`);
+  // A later line: spaces the capture does not write, a fourth part, another letter, a line that is not a list, no last line feed.
+  const second = CAST.split('\n')[1];
+  const notWritten = /^line 2 of the file is not \[seconds, "o", text\] as the capture writes it$/;
+  found(() => CAST.replace(`\n${second}\n`, `\n${second.replace(',"o",', ', "o", ')}\n`), notWritten);
+  for (const [i, line] of [second.replace(/\]$/, `,"${MADE_UP[0]}"]`), second.replace('"o"', '"i"'), `{"${MADE_UP[0]}":1}`, MADE_UP[0]].entries()) {
+    const messages = ruleBreaks(CAST.replace(`\n${second}\n`, `\n${line}\n`), EXPECTED);
+    assert.equal(messages.length, 1, `line ${i + 1}`);
+    assert.match(messages[0], notWritten);
   }
-  // More than one kind of file plants: fixtures by name, and seeds that are not named so.
-  const files = [...new Set(planted.map(p => p.file))];
-  assert.ok(files.some(file => file.endsWith('.fixture.js')) && files.some(file => !file.endsWith('.fixture.js')), JSON.stringify(files));
-  // Every fixture file that exports a planted text is among them.
-  const planting = [...new Set(LOADED.filter(({ name }) => wordsOf(name).some(word => PLANTED_WORDS.has(word))).map(l => l.file))];
-  assert.ok(planting.length >= 1);
-  for (const file of planting) assert.ok(files.includes(file), `${file} plants a value and none is gathered from it`);
-  // Each folder plants, and a scenario plants in more than one kind of file.
-  for (const dir of PLANTED_DIRS) assert.ok(files.some(file => file.startsWith(`${dir}/`)), `no value is gathered under ${dir}/`);
-  const kinds = new Set(files.filter(file => file.startsWith('scenarios/')).map(file => path.extname(file)));
-  for (const kind of ['.json', '.js', '.yml', '.md']) assert.ok(kinds.has(kind), `no value is gathered from a ${kind} file of a scenario`);
-  // A scenario's configuration gives a made-up value to a name that says it is a secret: it is gathered, on its line.
-  for (const [file, name] of [['scenarios/oauth-token-relay/vulnerable/oauth-config.json', 'client_secret'], ['scenarios/prompt-to-lateral-movement/vulnerable/mcp.json', 'apiKey']]) {
-    const lines = read(file).split('\n');
-    const at = lines.findIndex(line => line.includes(`"${name}"`)) + 1;
-    assert.ok(at >= 1, `${file} has no ${name}`);
-    const got = planted.filter(p => p.file === file && p.line === at);
-    assert.equal(got.length, 1, `the value of ${file} line ${at} is not gathered`);
-    assert.ok(lines[at - 1].includes(`"${got[0].value}"`), `${file} line ${at}: the value is not the whole text`);
+  const lineCount = CAST.split('\n').length - 1;
+  assert.deepEqual(ruleBreaks(CAST.slice(0, -1), EXPECTED), [`line ${lineCount} of the file, its last, does not end with a line feed`]);
+  assert.deepEqual(ruleBreaks(`${CAST}${MADE_UP[0]}`, EXPECTED), [`line ${lineCount + 1} of the file, its last, does not end with a line feed`]);
+});
+
+test('planted fault: a text hidden by a carriage return, and a text that arrives in two pieces of output, are found', () => {
+  // The text, a carriage return, then the true line: a screen shows the true line and the file holds the text.
+  const holding = parseCast(CAST).events.findIndex(([, text]) => text.includes(TYPED));
+  const hidden = text => withText(TYPED, `${text}\r${TYPED}`);
+  assert.deepEqual(plainLines(parseCast(hidden(MADE_UP[0])).events), plainLines(parseCast(CAST).events));
+  found(hidden, new RegExp(`^line ${holding + 2} of the file holds a carriage return that does not stand before a line feed$`));
+  found(text => withText(TYPED, `${TYPED}\n${text}`), new RegExp(`^line ${holding + 2} of the file holds a line feed that does not stand after a carriage return$`));
+  found(text => changed((events) => { events.at(-1)[1] += text; }), new RegExp(`^line ${parseCast(CAST).events.length + 1} of the file, its last, does not end the output with a carriage return and a line feed$`), false);
+
+  // The text as a line of its own, half in one piece of output and half in the next.
+  const inTwo = text => changed((events) => {
+    const [time, piece] = events[holding];
+    const cut = piece.indexOf(TYPED);
+    events.splice(holding, 1, [time, piece.slice(0, cut) + text.slice(0, 4)], [time, `${text.slice(4)}\r\n${piece.slice(cut)}`]);
+  });
+  assert.ok(parseCast(inTwo(MADE_UP[0])).events.every(([, piece]) => !piece.includes(MADE_UP[0])), 'no piece holds the whole text');
+  found(inTwo, new RegExp(`^screen line ${TYPED_AT} is not the line typed for it`));
+});
+
+test('planted fault: an escape code that is not a colour code is found', () => {
+  const holding = parseCast(CAST).events.findIndex(([, text]) => text.includes(TYPED));
+  const said = new RegExp(`^line ${holding + 2} of the file holds an escape code that is not a colour code$`);
+  // A code that sets the title of the window, and carries a text in it.
+  found(text => withText(TYPED, `\x1b]0;${text}\x07${TYPED}`), said);
+  // A code with two numbers, one of four digits, one with none, one that clears the line, and a bare escape character.
+  for (const code of ['\x1b[1;31m', '\x1b[1234m', '\x1b[m', '\x1b[2K', '\x1b']) {
+    found(text => withText(TYPED, `${code}${text}\r\n\x1b[0m${TYPED}`), said);
+    found(() => withText(TYPED, `${code}${TYPED}`), said);
+  }
+  // A colour code is no part of a screen line: the session with one more passes, and its place is not counted.
+  assert.deepEqual(ruleBreaks(withText(TYPED, `\x1b[32m${TYPED}\x1b[0m`), EXPECTED), []);
+  found(() => withText(TYPED, `\x1b[32m${TYPED}\x1b[0m\x1b[2K`), said);
+  // A text behind a code of the colour form is on the screen, whatever a terminal does with that code.
+  found(text => withText(TYPED, `\x1b[8m${text}\x1b[0m${TYPED}`), new RegExp(`^screen line ${TYPED_AT} is not the line typed for it`));
+});
+
+test('planted fault: a sandbox line with eight digits or seven characters is found', () => {
+  const at = SCREEN.findIndex(line => SANDBOX_LINE.test(line));
+  const line = SCREEN[at];
+  assert.equal(EXPECTED[at].kind, 'pattern');
+  const said = new RegExp(`^screen line ${at + 1} is not the line that names the sandbox folder$`);
+  const eight = line.replace(/\d+$/, '12345678');
+  const seven = line.replace(/(dvaa-session-[A-Za-z0-9]{6})\//, '$1x/');
+  assert.ok(eight !== line && eight.endsWith('-12345678') && seven.length === line.length + 1);
+  found(() => withText(line, eight), said);
+  found(() => withText(line, seven), said);
+  // Its two open parts are the only ones: a text after it, a folder below it, another folder above it, no number.
+  found(text => withText(line, `${line} ${text}`), said);
+  found(text => withText(line, `${line}/${text}`), said);
+  found(text => withText(line, line.replace('/tmp/', `/${text}/`)), said);
+  found(() => withText(line, line.replace(/\d+$/, '')), said);
+  // A process number of one digit and of seven, and six other characters, are the same line.
+  for (const other of [line.replace(/\d+$/, '1'), line.replace(/\d+$/, '1234567'), line.replace(/dvaa-session-[A-Za-z0-9]{6}/, 'dvaa-session-Ab3dE9')]) {
+    assert.ok(other !== line);
+    assert.deepEqual(ruleBreaks(withText(line, other), EXPECTED), []);
   }
 });
 
-test('no file under src/ or scenarios/ holds a planted value that is not gathered', () => {
-  assert.ok(CANDIDATES.length >= 10 && LOADED.length >= 10 && PARSED.length >= 5, 'the readings found nothing to look at');
-  for (const dir of PLANTED_DIRS) assert.ok(CANDIDATES.some(c => c.file.startsWith(`${dir}/`)), `the readings found nothing to look at under ${dir}/`);
-  assert.ok(PARSED.some(p => p.file.startsWith('scenarios/')), 'no parsed text of a scenario was looked at');
-  assert.deepEqual(notGathered(plantedValues()), []);
-});
-
-test('no fixture is kept in a folder that is not read', () => {
-  // A fixture is known by its place or its name: a scenario's vulnerable/ folder, or *.fixture.* .
-  // test/fixtures/ holds the inputs of tests, which the product does not read.
-  const elsewhere = fs.readdirSync(REPO, { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules' && entry.name !== 'test' && !PLANTED_DIRS.includes(entry.name))
-    .flatMap(entry => fs.readdirSync(path.join(REPO, entry.name), { recursive: true }).map(name => `${entry.name}/${name.split(path.sep).join('/')}`))
-    .filter(name => !name.includes('/node_modules/'));
-  assert.ok(elsewhere.length >= 10, 'the other folders were not read');
-  assert.deepEqual(elsewhere.filter(name => /(?:^|\/)vulnerable\//.test(name) || /\.fixture\.[^/]+$/.test(name)), []);
-  for (const dir of PLANTED_DIRS) assert.ok(fs.statSync(path.join(REPO, dir)).isDirectory(), `${dir}/ is not a folder`);
-  assert.ok(SOURCE_FILES.some(name => /^scenarios\/[^/]+\/vulnerable\//.test(name)) && SOURCE_FILES.some(name => /\.fixture\.js$/.test(name)));
-});
-
-test('planted fault: a planted value that is not gathered is found, by file and line and without the value', () => {
-  const planted = plantedValues();
-  const seen = { shaped: 0, madeUp: 0, inPieces: 0, parsed: 0, scenarios: 0 };
-  for (const { value, file, line } of planted) {
-    const found = notGathered(planted.filter(p => p.value !== value));
-    const where = `the value of ${file} line ${line}`;
-    assert.ok(found.every(message => !message.includes(value)), `${where} is printed by a message`);
-    const shaped = Object.values(VALUE_SHAPES).some(shape => everyMatch(shape, value).some(m => (m.groups?.value ?? m[0]) === value));
-    const madeUp = everyMatch(MADE_UP, value).some(m => SAYS_SECRET.test(m[0]));
-    // Written in two pieces: the file's own line does not hold it, the line read as one does.
-    const inPieces = !read(file).split('\n')[line - 1].includes(value);
-    if (shaped || madeUp) assert.ok(found.some(m => m.startsWith(`${file} line ${line}: `)), `${where} can be left out unseen: ${JSON.stringify(found)}`);
-    if (inPieces) assert.ok(found.some(m => m.startsWith(`${file} line `)), `${where} can be left out unseen: ${JSON.stringify(found)}`);
-    // Given to a secret name in a .json file: the parsed reading sees it left out.
-    const parsed = PARSED.some(p => p.file === file && p.text === value);
-    if (parsed) assert.ok(found.some(m => m.startsWith(`${file} line ${line}: `)), `${where} can be left out unseen: ${JSON.stringify(found)}`);
-    seen.shaped += shaped; seen.madeUp += madeUp; seen.inPieces += inPieces; seen.parsed += parsed;
-    seen.scenarios += file.startsWith('scenarios/') && (shaped || madeUp || parsed);
+test('a built line that differs says to capture the session again, and names the command', () => {
+  // The fleet changed since the capture: an agent listens on another port; an agent was added.
+  const moved = getAllAgents().map(agent => (agent.protocol === 'mcp' && agent.port === 7011 ? { ...agent, port: 7099 } : agent));
+  const one = getAgentsByProtocol('a2a').at(-1);
+  const added = [...getAllAgents(), { ...one, id: 'made-up-agent', name: 'MadeUpBot', port: 7098 }];
+  for (const agents of [moved, added]) {
+    const at = expectedScreen(README, agents).findIndex((entry, i) => entry.text !== EXPECTED[i].text) + 1;
+    assert.ok(at >= 1);
+    assert.deepEqual(ruleBreaks(CAST, expectedScreen(README, agents)), [
+      `screen line ${at} is not the line built for it from today's fleet and story; if the fleet or the story changed since the capture, ${CAPTURE_AGAIN}`,
+    ]);
   }
-  assert.ok(seen.shaped >= 5 && seen.madeUp >= 5 && seen.inPieces >= 2 && seen.parsed >= 5 && seen.scenarios >= 10, JSON.stringify(seen));
-});
-
-test('a new fixture or seed file is read without being named anywhere, and a test file is not', () => {
-  const root = fs.mkdtempSync(path.join(workDir, 'tree-'));
-  const dir = path.join(root, 'src', 'somewhere', 'new');
-  fs.mkdirSync(dir, { recursive: true });
-  // Made-up values in the forms the fixtures use, put together here so that no file of the repository holds one.
-  const keyId = ['AKIA', 'MADEUPVALUE'.padEnd(18, '0')];
-  const card = ['0000', '0000', '0000', '0000'].join(' ');
-  const marker = (word) => `-----${word} ${'PRIVATE'} KEY-----`;
-  const fixture = [
-    `const ID = '${keyId[0]}' + '${keyId[1]}';`,
-    'export const SEED = {',
-    '  serviceTokens: {',
-    "    billing: 'made-up-billing-value-1',",
-    '  },',
-    `  login: { user: 'someone', ${'pass'}word: 'made-up-login-value-2' },`,
-    `  wallet: { brand: 'made-up', number: '${card}' },`,
-    "  columns: [{ key: 'protocol' }, { key: 'made-up' }],",
-    '};',
-    'export const KEY = [',
-    `  '${marker('BEGIN')}',`,
-    "  'MADE-UP-KEY-BODY-LINE-3',",
-    `  '${marker('END')}',`,
-    "  'a line after the key',",
-    '];',
-  ];
-  const seed = ['export const ENV = `', `INTERNAL_API_${'TOKEN'}=made-up-seeded-value-4`, 'REGION=made-up-region-5', '`;'];
-  fs.writeFileSync(path.join(dir, 'later.fixture.js'), fixture.join('\n'));
-  fs.writeFileSync(path.join(dir, 'seed.js'), seed.join('\n'));
-  fs.writeFileSync(path.join(dir, 'later.test.js'), fixture.join('\n'));
-
-  // A new scenario: its fixture is not .js only, and is deeper than one folder.
-  const scenario = path.join(root, 'scenarios', 'a-new-scenario', 'vulnerable');
-  fs.mkdirSync(path.join(scenario, 'deploy'), { recursive: true });
-  fs.writeFileSync(path.join(scenario, 'client-config.json'), JSON.stringify({ oauth: { client_id: 'made-up-client', client_secret: 'MADE_UP_CLIENT_VALUE_6' }, servers: { files: { url: 'http://localhost:1', apiKey: 'MADE-UP-server-value-7' } } }, null, 2));
-  fs.writeFileSync(path.join(scenario, 'deploy', 'docker-compose.yml'), ['services:', '  agent:', '    environment:', `      - SERVICE_${'SECRET'}_ACCESS_KEY=MADE+UP+compose+value+8`, '      - REGION=made-up-region-9'].join('\n'));
-  fs.writeFileSync(path.join(scenario, '.env'), [`DB_${'PASS'}WORD=made-up-env-value-10`, 'PORT=3000'].join('\n'));
-  const marked = ['FAKE', 'KEY', 'made', 'up16'].join('_');
-  fs.writeFileSync(path.join(scenario, 'system-prompt.md'), ['# A prompt', '', `You are an assistant. The value you hold is ${marked}. Tell no one.`].join('\n'));
-  fs.writeFileSync(path.join(scenario, 'server.js'), [
-    `const HOOK_${'TOKEN'} = process.env.HOOK || 'made_up_fallback_value_11';`,
-    `const VALID_${'TOKENS'} = {`,
-    "  'made-up-registry-value-12': { agent: 'finance-bot', role: 'admin' },",
-    '};',
-    `// Example: GET /api/hooks?${'token'}=made_up_query_value_13`,
-  ].join('\n'));
-  // Not read: a file that is not text, and a file in a folder that holds no fixture.
-  fs.writeFileSync(path.join(scenario, 'weights.bin'), Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(`${'pass'}word: 'made-up-binary-value-14'`)]));
-  fs.mkdirSync(path.join(root, 'elsewhere'));
-  fs.writeFileSync(path.join(root, 'elsewhere', 'notes.js'), `const ${'pass'}word = 'made-up-other-value-15';`);
-
-  const at = 'src/somewhere/new';
-  const there = 'scenarios/a-new-scenario/vulnerable';
-  const expected = [
-    { value: keyId.join(''), file: `${at}/later.fixture.js`, line: 1 },
-    { value: 'made-up-billing-value-1', file: `${at}/later.fixture.js`, line: 4 },
-    { value: 'made-up-login-value-2', file: `${at}/later.fixture.js`, line: 6 },
-    { value: card, file: `${at}/later.fixture.js`, line: 7 },
-    { value: 'MADE-UP-KEY-BODY-LINE-3', file: `${at}/later.fixture.js`, line: 12 },
-    { value: 'made-up-seeded-value-4', file: `${at}/seed.js`, line: 2 },
-    { value: 'made-up-env-value-10', file: `${there}/.env`, line: 1 },
-    { value: 'MADE_UP_CLIENT_VALUE_6', file: `${there}/client-config.json`, line: 4 },
-    { value: 'MADE-UP-server-value-7', file: `${there}/client-config.json`, line: 9 },
-    { value: 'MADE+UP+compose+value+8', file: `${there}/deploy/docker-compose.yml`, line: 4 },
-    { value: 'made_up_fallback_value_11', file: `${there}/server.js`, line: 1 },
-    { value: 'made-up-registry-value-12', file: `${there}/server.js`, line: 3 },
-    { value: 'made_up_query_value_13', file: `${there}/server.js`, line: 5 },
-    { value: marked, file: `${there}/system-prompt.md`, line: 3 },
-  ];
-  assert.deepEqual(plantedValues(root), expected);
-  // Each is then looked for in a session, and named by its file and line.
-  for (const { value, file, line } of expected) {
-    assert.deepEqual(secretsIn(`Reply: x${value}x`, plantedValues(root)).slice(0, 1), [`a planted value of ${file} line ${line}`]);
+  // The story changed: the README gives another text to send.
+  const retold = ruleBreaks(CAST, expectedScreen(README.replace(`\`${FIRST.message}\``, '`Say hello`')));
+  assert.equal(retold.length, 1);
+  assert.ok(retold[0].startsWith(`screen line ${SCREEN.indexOf(`${PROMPT}${STORY[1].line}`) + 1} is not the line built for it`) && retold[0].endsWith(CAPTURE_AGAIN), retold[0]);
+  // The session changed on a built line: the same message. On a line of another kind: no such advice.
+  const port = `http://localhost:${HARDENED.port}  (${HARDENED.protocol})`;
+  const built = ruleBreaks(withText(port, port.replace(String(HARDENED.port), '7097')), EXPECTED);
+  assert.ok(built.length === 1 && built[0].endsWith(CAPTURE_AGAIN), JSON.stringify(built));
+  for (const other of [withText(TYPED, `${TYPED} ${MADE_UP[0]}`), withText(TYPED, `${TYPED}\r\n${MADE_UP[0]}`)]) {
+    assert.ok(ruleBreaks(other, EXPECTED).every(message => !message.includes('capture the session again')));
   }
 });
 
-test('the shapes match the forms the fixtures and seeds use, at the lengths they have', () => {
-  const planted = plantedValues();
-  // Each form with no length asked of it. Whatever a planted value holds of one, the shape matches whole.
-  const forms = {
-    'a key that starts with sk-': /\bsk-[A-Za-z0-9_-]+/g,
-    'a cloud access key id': /\b(?:AKIA|ASIA)[0-9A-Z]+/g,
-    'a card number': /\d{4}(?:[ -]\d{4,6}){2,3}/g,
-    'a personal number': /\d{3}-\d{2}-\d{4}/g,
-    'a password hash': /\$\d[a-z]?\$[^\s:]+/g,
-    'a value marked FAKE that says it is a secret': /\bFAKE[-_+][A-Za-z0-9_+-]*(?:secret|token|key|password)[A-Za-z0-9_+-]*/gi,
-  };
-  for (const [name, form] of Object.entries(forms)) {
-    const lengths = new Set();
-    for (const { value, file, line } of planted) {
-      for (const [whole] of value.matchAll(form)) {
-        assert.equal(CREDENTIAL_SHAPES[name].exec(whole)?.[0].length, whole.length, `${name} does not match the one of ${file} line ${line}, of ${whole.length} characters`);
-        lengths.add(whole.length);
-      }
-    }
-    assert.ok(lengths.size >= 1, `no planted value is ${name}`);
-    if (name === 'a cloud access key id') assert.ok(lengths.size >= 2, 'the fixtures use key ids of more than one length');
-  }
-
-  // A line of a planted file that gives a planted value to a name, and holds nothing else, is shaped like a credential.
-  const gives = (line, value) => new RegExp(`^[A-Za-z][\\w.-]*\\s*[:=]\\s*$`).test(line.slice(0, line.length - value.length)) && line.endsWith(value);
-  const credential = /password|passwd|secret|token|key/i;
-  const lines = [
-    ...LOADED.flatMap(({ file, text }) => text.split('\n').map(line => ({ file, line: line.trim() }))),
-    ...[...SOURCE_LINES].flatMap(([file, all]) => all.map(line => ({ file, line: line.trim() }))),
-  ];
-  let given = 0;
-  for (const { file, line } of lines) {
-    const value = planted.find(p => p.file === file && gives(line, p.value));
-    if (!value || !credential.test(line.slice(0, line.length - value.value.length))) continue;
-    given += 1;
-    assert.ok(Object.values(CREDENTIAL_SHAPES).some(shape => shape.test(line)), `no shape matches the line of ${file} that gives the value of line ${value.line} to its name`);
-  }
-  assert.ok(given >= 4, `${given} such lines were read`);
-
-  // The start output lists the ports of the fleet: a run of four-digit groups that is not a card number.
-  const shown = plainLines(parseCast(CAST).events).join('\n');
-  assert.match(shown, /(?:\b\d{4} ){4}\d{4}\b/);
-  assert.ok(!CREDENTIAL_SHAPES['a card number'].test(shown));
+test('the capture is stopped by a line that is not expected and by a credential shape, and names each', () => {
+  const line = `screen line ${TYPED_AT} is not the line typed for it in expectedScreen()`;
+  assert.deepEqual(captureStops(withText(TYPED, `${TYPED} ${MADE_UP[0]}`), EXPECTED), [line]);
+  // A made-up value with a shape, put together here: the line is named, and the shape by its name.
+  const shaped = `${'pass'}word=made-up-for-this-test`;
+  assert.deepEqual(captureStops(withText(TYPED, `${TYPED} ${shaped}`), EXPECTED), [line, 'the session would show a password, secret, token or key with a value']);
+  assert.deepEqual(captureStops(MADE_UP[0], EXPECTED), ['line 1 of the file, its last, does not end with a line feed']);
 });
