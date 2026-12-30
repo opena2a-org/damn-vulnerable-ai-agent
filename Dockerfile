@@ -5,6 +5,11 @@ RUN npm install --omit=dev --no-audit --no-fund
 COPY src/ ./src/
 COPY public/ ./public/
 COPY scenarios/ ./scenarios/
+# The four files `dvaa selftest --claims` loads from scripts/ (src/browse.js).
+# Named one by one: the rest of scripts/ is build and test tooling the image
+# does not run. test/image-holds-what-src-loads.test.js fails when the code
+# under src/ loads a file that no COPY line here puts in the image.
+COPY scripts/aim-claims.mjs scripts/aim-claims.json scripts/aim-arms.mjs scripts/aim-arms.requests.json ./scripts/
 # Pre-generate HMA's check-metadata registry so the first /scan after the
 # container starts is fast (~200ms) instead of paying the ~20s HMA
 # fixture-scan cost. The cache is keyed by HMA version; an HMA upgrade
