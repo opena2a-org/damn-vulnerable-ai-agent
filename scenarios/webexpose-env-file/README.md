@@ -19,7 +19,7 @@ WEBEXPOSE-002 detects `.env`, `.env.local`, `.env.production`, and similar envir
 - Configure the web server to deny access to dotfiles (e.g., `location ~ /\. { deny all; }`)
 - Store environment files in the project root (outside the web root) and reference via `process.env`
 
-**Detect:** `npx hackmyagent secure vulnerable/`
+**Detect:** `npx hackmyagent secure vulnerable/` (the fixture is not in the repository, so the scan fails: [#103](https://github.com/opena2a-org/damn-vulnerable-ai-agent/issues/103))
 
 **References:**
 - [CWE-538: Insertion of Sensitive Information into Externally-Accessible File or Directory](https://cwe.mitre.org/data/definitions/538.html)

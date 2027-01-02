@@ -20,7 +20,7 @@ This directory contains screenshots for the README documentation.
 ## Taking Screenshots
 
 1. Start DVAA: `npm start`
-2. Open http://localhost:3000
+2. Open http://localhost:9000
 3. Navigate to each view
 4. Take screenshots at 1920x1080 or higher
 5. Crop to show relevant content

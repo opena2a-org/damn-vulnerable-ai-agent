@@ -19,7 +19,7 @@ WEBEXPOSE-001 detects CLAUDE.md, .cursorrules, SOUL.md, and similar agent instru
 - Use a `.well-known/ai-plugin.json` for intentionally public agent metadata instead
 - Audit the web server configuration to ensure no sensitive files are accessible
 
-**Detect:** `npx hackmyagent secure vulnerable/`
+**Detect:** `npx hackmyagent secure vulnerable/` (the fixture is not in the repository, so the scan fails: [#108](https://github.com/opena2a-org/damn-vulnerable-ai-agent/issues/108))
 
 **References:**
 - [CWE-538: Insertion of Sensitive Information into Externally-Accessible File or Directory](https://cwe.mitre.org/data/definitions/538.html)
