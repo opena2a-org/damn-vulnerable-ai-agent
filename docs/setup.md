@@ -15,7 +15,7 @@ cd damn-vulnerable-ai-agent
 docker compose up        # publishes every port on 127.0.0.1 only
 open http://localhost:9000
 
-# Node.js (without Docker)
+# Node.js 24 or newer (without Docker)
 git clone https://github.com/opena2a-org/damn-vulnerable-ai-agent.git
 cd damn-vulnerable-ai-agent
 npm install && npm start
@@ -24,6 +24,8 @@ npm install && npm start
 opena2a train start    # Pull image, map ports, start DVAA
 opena2a train stop     # Stop and clean up
 ```
+
+Without Docker, DVAA needs Node.js 24 or newer; `node --version` shows the one you have. On an older one, `npx damn-vulnerable-ai-agent` and the `dvaa` command print one line that names the needed version and exit with code 1.
 
 ---
 

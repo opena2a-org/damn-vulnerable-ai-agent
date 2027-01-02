@@ -76,6 +76,12 @@ test('the tarball still holds what the program runs', () => {
     assert.ok(packed.has(needed), `${needed} is missing from the npm tarball`);
   }
 
+  // The `dvaa` command starts at a file of its own, outside src/, which
+  // compares the Node.js version and then loads `main`. Both are packed.
+  assert.strictEqual(pkg.bin.dvaa, 'bin/dvaa.js');
+  assert.notStrictEqual(pkg.bin.dvaa, pkg.main);
+  assert.ok(packed.has('bin/dvaa.js'), 'bin/dvaa.js, the start file of the `dvaa` command, is missing from the npm tarball');
+
   // Every source the exclusions were not written for is still there: the
   // runtime tree and the dashboard assets.
   for (const [dir, sources] of sourcesBeforePack) {

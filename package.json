@@ -5,7 +5,7 @@
   "type": "module",
   "main": "src/index.js",
   "bin": {
-    "dvaa": "src/index.js"
+    "dvaa": "bin/dvaa.js"
   },
   "scripts": {
     "test": "node --test \"test/*.test.js\" \"src/**/*.test.js\"",
